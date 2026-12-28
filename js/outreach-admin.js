@@ -100,7 +100,7 @@
     var p = el('phone').value.replace(/\D/g, '');
     if (p.length === 10) p = '91' + p;
     if (p.length < 11) return say('Enter their phone number');
-    var t = el('body').value + '\n\n- Sahnawaz, sahnawaz-portfolio.vercel.app, +91 84040 59231';
+    var t = el('body').value + '\n\n- Sahnawaz, sahnawaz-portfolio.vercel.app, +91 60024 46148';
     window.open('https://wa.me/' + p + '?text=' + encodeURIComponent(t), '_blank', 'noopener');
   };
 
