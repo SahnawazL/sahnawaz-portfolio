@@ -117,6 +117,8 @@
       var now = form();
       busy(false);
       if (JSON.stringify([now.name, now.email, now.details, now.website]) !== asked) return say('The details changed while writing. Tap Create email again.');
+      if (el('pname').value.trim() !== d.name) fillProposal(d.name, d.type, audit);
+      else if (audit) proposalAudit = audit;
       el('subject').value = j.subject; el('body').value = j.body; el('watext').value = j.whatsapp; el('review').hidden = false;
       if (j.warnings.length) return say(note + 'Please check before sending: ' + j.warnings.join('; '));
       if (!note && !fromLink && el('auto').checked && el('email').value.trim()) return send();
