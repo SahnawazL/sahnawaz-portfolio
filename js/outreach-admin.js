@@ -8,6 +8,12 @@
   root.innerHTML =
     '<div class="section-head"><span class="section-head-title">Outreach</span><div class="section-head-line"></div></div>' +
     '<div style="max-width:640px">' +
+    '<div style="padding:14px;margin:0 0 18px;border:1px solid rgba(128,160,190,.3);border-radius:10px">' +
+    '<p style="margin:0 0 10px"><strong>From a Google Maps link</strong></p>' +
+    input('link', 'Paste the Google Maps share link') +
+    '<button class="export-btn" id="or-fetch">Generate from link</button>' +
+    '<div id="or-source" style="margin-top:8px;font-size:.8rem"></div></div>' +
+    '<p style="margin:0 0 10px"><strong>Details</strong> (type them, or filled from the link)</p>' +
     input('name', 'Business name *') +
     '<select id="or-type" style="' + field + '"><option>Shop</option><option>Restaurant</option><option>Hotel</option><option>School</option><option>Clinic</option><option>Other business</option></select>' +
     input('city', 'City / area') + input('email', 'Email') + input('phone', 'Phone (for WhatsApp)') +
@@ -37,19 +43,42 @@
     ['name', 'type', 'city', 'email', 'phone', 'details', 'subject', 'body'].forEach(function (k) { d[k] = el(k).value.trim(); });
     return d;
   }
-  function busy(on) { el('make').disabled = el('send').disabled = on; }
+  function busy(on) { el('make').disabled = el('send').disabled = el('fetch').disabled = on; }
 
   function send() {
     var d = form(); d.action = 'send'; busy(true); say('Sending…');
     return api(d).then(function () {
       say('Sent to ' + d.email);
       el('review').hidden = true;
-      ['name', 'city', 'email', 'phone', 'details'].forEach(function (k) { el(k).value = ''; });
+      el('source').textContent = '';
+      ['link', 'name', 'city', 'email', 'phone', 'details'].forEach(function (k) { el(k).value = ''; });
       load();
     }).catch(function (e) { say(e.message); }).then(function () { busy(false); });
   }
 
-  el('make').onclick = function () {
+  // Link: look the business up, fill the form, then write the email.
+  // Never auto-sends, so a wrong match is always seen first.
+  el('fetch').onclick = function () {
+    var link = el('link').value.trim();
+    if (!link) return say('Paste a Google Maps link first');
+    busy(true); say('Reading Google Maps…'); el('review').hidden = true; el('source').textContent = '';
+    ['name', 'city', 'phone', 'details'].forEach(function (k) { el(k).value = ''; });
+    api({ action: 'lookup', link: link }).then(function (j) {
+      ['name', 'city', 'phone', 'details'].forEach(function (k) { el(k).value = j[k] || ''; });
+      el('type').value = j.type; if (!el('type').value) el('type').value = 'Other business';
+      var box = el('source');
+      box.textContent = 'Your link: ' + j.asked + '. Check it matches. Google Maps source: ';
+      j.sources.forEach(function (s) {
+        var a = document.createElement('a');
+        a.textContent = s.title || 'view'; a.target = '_blank'; a.rel = 'noopener'; a.style.marginRight = '8px';
+        if (/^https:/.test(s.uri)) a.href = s.uri;
+        box.appendChild(a);
+      });
+      busy(false); el('make').onclick(null, true);
+    }).catch(function (e) { say(e.message); busy(false); });
+  };
+
+  el('make').onclick = function (event, fromLink) {
     var d = form(); d.action = 'draft'; busy(true); say('Writing…'); el('review').hidden = true;
     var asked = JSON.stringify([d.name, d.email, d.details]);
     api(d).then(function (j) {
@@ -58,7 +87,7 @@
       el('subject').value = j.subject; el('body').value = j.body; el('review').hidden = false;
       busy(false);
       if (j.warnings.length) return say('Please check before sending: ' + j.warnings.join('; '));
-      if (el('auto').checked && el('email').value.trim()) return send();
+      if (!fromLink && el('auto').checked && el('email').value.trim()) return send();
       say('Draft ready. Read it, edit if needed, then confirm.');
     }).catch(function (e) { say(e.message); busy(false); });
   };
