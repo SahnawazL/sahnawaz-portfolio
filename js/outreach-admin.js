@@ -19,6 +19,7 @@
     input('city', 'City / area') + input('email', 'Email') + input('phone', 'Phone (for WhatsApp)') +
     input('website', 'Their website, if they have one (it gets checked)') +
     '<textarea id="or-details" rows="5" placeholder="Paste details from Google Maps or describe them: what they sell, what is special, whether they have a website" style="' + field + '"></textarea>' +
+    input('focus', 'Anything the AI should focus on (optional)') +
     '<label style="display:block;margin:0 0 12px"><input type="checkbox" id="or-auto"> Send automatically if the draft passes the checks</label>' +
     '<button class="export-btn" id="or-make">Create email</button> <button class="export-btn" id="or-save">Save lead</button>' +
     '<div id="or-audit" style="margin-top:10px;font-size:.85rem;white-space:pre-line"></div>' +
@@ -53,7 +54,7 @@
   }
   function form() {
     var d = {};
-    ['name', 'type', 'city', 'email', 'phone', 'website', 'details', 'subject', 'body'].forEach(function (k) { d[k] = el(k).value.trim(); });
+    ['name', 'type', 'city', 'email', 'phone', 'website', 'details', 'focus', 'subject', 'body'].forEach(function (k) { d[k] = el(k).value.trim(); });
     d.leadId = leadId;
     d.audit = audit;
     return d;
@@ -76,7 +77,7 @@
       say('Sent to ' + d.email);
       el('review').hidden = true;
       el('source').textContent = '';
-      ['link', 'name', 'city', 'email', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = ''; });
+      ['link', 'name', 'city', 'email', 'phone', 'website', 'details', 'focus'].forEach(function (k) { el(k).value = ''; });
       leadId = ''; audit = null; el('audit').textContent = '';
       load();
     }).catch(function (e) { say(e.message); }).then(function () { busy(false); });
@@ -142,7 +143,7 @@
   };
   el('send').onclick = send;
   // A draft belongs to one business: hide it when the business changes
-  ['name', 'type', 'city', 'website', 'details'].forEach(function (k) {
+  ['name', 'type', 'city', 'website', 'details', 'focus'].forEach(function (k) {
     el(k).oninput = function () { el('review').hidden = true; if (k === 'website' || k === 'name') audit = null; };
   });
   el('wa').onclick = function () {
