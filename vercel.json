@@ -4,6 +4,9 @@
     "api/vitals.js": {
       "maxDuration": 150
     },
+    "api/contact.js": {
+      "maxDuration": 60
+    },
     "api/chat.js": {
       "includeFiles": "js/portfolio-04.js"
     },
