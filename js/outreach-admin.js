@@ -30,9 +30,15 @@
     '<p style="margin:16px 0 8px"><strong>WhatsApp message</strong></p>' +
     '<textarea id="or-watext" rows="5" style="' + field + '"></textarea>' +
     '<button class="export-btn" id="or-wa">Open in WhatsApp</button></div>' +
+    '<div id="or-proposal" style="margin-top:22px;padding:14px;border:1px solid rgba(128,160,190,.3);border-radius:10px">' +
+    '<p style="margin:0 0 10px"><strong>Proposal PDF</strong></p>' +
+    input('pname', 'Prepared for (business name) *') +
+    '<textarea id="or-pfeatures" rows="6" placeholder="Features, one per line" style="' + field + '"></textarea>' +
+    input('ptime', 'Timeline, e.g. 2 to 3 weeks') + input('pprice', 'Price, e.g. ₹ amount') +
+    '<button class="export-btn" id="or-pmake">Create proposal</button></div>' +
     '<div id="or-list" style="margin-top:22px"></div></div>';
 
-  var leadId = '';
+  var leadId = '', audit = null;
   function say(t) { el('msg').textContent = t; }
   function api(data) {
     var u = firebase.auth().currentUser;
@@ -48,6 +54,7 @@
     var d = {};
     ['name', 'type', 'city', 'email', 'phone', 'website', 'details', 'subject', 'body'].forEach(function (k) { d[k] = el(k).value.trim(); });
     d.leadId = leadId;
+    d.audit = audit;
     return d;
   }
   function busy(on) { el('make').disabled = el('send').disabled = el('fetch').disabled = el('save').disabled = on; }
@@ -59,7 +66,7 @@
       el('review').hidden = true;
       el('source').textContent = '';
       ['link', 'name', 'city', 'email', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = ''; });
-      leadId = ''; el('audit').textContent = '';
+      leadId = ''; audit = null; el('audit').textContent = '';
       load();
     }).catch(function (e) { say(e.message); }).then(function () { busy(false); });
   }
@@ -71,7 +78,7 @@
     if (!link) return say('Paste a Google Maps link first');
     busy(true); say('Reading Google Maps…'); el('review').hidden = true; el('source').textContent = '';
     ['name', 'city', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = ''; });
-    leadId = ''; el('audit').textContent = '';
+    leadId = ''; audit = null; el('audit').textContent = '';
     api({ action: 'lookup', link: link }).then(function (j) {
       ['name', 'city', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = j[k] || ''; });
       el('type').value = j.type; if (!el('type').value) el('type').value = 'Other business';
@@ -91,7 +98,7 @@
   el('make').onclick = function (event, fromLink) {
     var d = form(), note = '';
     var asked = JSON.stringify([d.name, d.email, d.details, d.website]);
-    busy(true); el('review').hidden = true; el('audit').textContent = '';
+    busy(true); el('review').hidden = true; el('audit').textContent = ''; audit = null;
     var step = Promise.resolve();
     if (d.website) {
       say('Checking their website (up to a minute)…');
@@ -99,6 +106,7 @@
         var found = 'WEBSITE CHECK of ' + j.host + ': score ' + j.score + '/100' + (j.speedTested ? '' : ' (speed not tested)') +
           (j.issues.length ? '. Issues:\n- ' + j.issues.join('\n- ') : '. No major issues found.');
         el('audit').textContent = found;
+        audit = j;
         d.details += '\n' + found;
       }, function (e) {
         note = e.message + '. ';
@@ -122,7 +130,7 @@
   el('send').onclick = send;
   // A draft belongs to one business: hide it when the business changes
   ['name', 'type', 'city', 'website', 'details'].forEach(function (k) {
-    el(k).oninput = function () { el('review').hidden = true; };
+    el(k).oninput = function () { el('review').hidden = true; if (k === 'website' || k === 'name') audit = null; };
   });
   el('wa').onclick = function () {
     var p = el('phone').value.replace(/\D/g, '');
@@ -131,6 +139,59 @@
     var t = el('watext').value + '\n\n- Sahnawaz, ByteWithSahnawaz\nsahnawaz-portfolio.vercel.app';
     window.open('https://wa.me/' + p + '?text=' + encodeURIComponent(t), '_blank', 'noopener');
     el('save').onclick();
+  };
+
+  // ── Proposal PDF: a designed page the browser saves as PDF ──
+  var FEATURES = {
+    Restaurant: ['Digital menu', 'Online ordering', 'Table booking', 'QR menu'],
+    Hotel: ['Room booking', 'Photo gallery', 'Enquiry form'],
+    School: ['Online admission enquiry', 'Notices and results', 'Fee information', 'Gallery'],
+    Shop: ['Product catalogue', 'Order on WhatsApp', 'Offers page'],
+    Clinic: ['Appointment booking', 'Doctor timings'],
+    'Other business': ['Services page', 'Enquiry form', 'Gallery']
+  };
+  var proposalAudit = null;
+  function fillProposal(name, type, check) {
+    el('pname').value = name;
+    el('pfeatures').value = (FEATURES[type] || FEATURES['Other business'])
+      .concat(['Admin dashboard to manage it yourself', 'Mobile-friendly design', 'WhatsApp chat button']).join('\n');
+    el('ptime').value = el('pprice').value = '';
+    proposalAudit = check || null;
+  }
+  el('name').addEventListener('change', function () { fillProposal(el('name').value.trim(), el('type').value, null); });
+  el('pname').oninput = function () { proposalAudit = null; };
+  el('pmake').onclick = function () {
+    var name = el('pname').value.trim();
+    var features = el('pfeatures').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!name || !features.length) return say('Add the business name and features for the proposal');
+    var w = window.open('', '_blank');
+    if (!w) return say('Allow pop-ups to open the proposal');
+    var safe = function (s) { var n = document.createElement('div'); n.textContent = s; return n.innerHTML; };
+    var section = function (title, inner) { return '<section><h2>' + title + '</h2>' + inner + '</section>'; };
+    var ul = function (list) { return '<ul>' + list.map(function (x) { return '<li>' + safe(x) + '</li>'; }).join('') + '</ul>'; };
+    var check = proposalAudit || (audit && el('name').value.trim() === name ? audit : null);
+    var time = el('ptime').value.trim(), price = el('pprice').value.trim();
+    w.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>Proposal for ' + safe(name) + '</title>' +
+      '<style>@page{size:A4;margin:14mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'body{margin:0 auto;max-width:720px;padding:16px;font:14px/1.6 Segoe UI,Arial,sans-serif;color:#22313f;background:#fff}' +
+      'header{background:#0b1f33;color:#fff;padding:30px 28px;border-bottom:5px solid #14b8a6;border-radius:10px}' +
+      'header small{color:#5eead4;letter-spacing:2px;text-transform:uppercase}h1{font:30px/1.25 Georgia,serif;margin:14px 0 4px}' +
+      'h2{font:19px Georgia,serif;color:#0b1f33;border-bottom:1px solid #d5dde4;padding-bottom:6px;margin:24px 0 10px}' +
+      'section{break-inside:avoid}li{margin:4px 0}.big{font-size:22px;font-weight:700;color:#0f8f83}' +
+      'button{margin:0 0 14px;padding:12px 22px;background:#0f8f83;color:#fff;border:0;border-radius:8px;font-weight:700}@media print{button{display:none}}</style>' +
+      '<button onclick="window.print()">Save as PDF</button>' +
+      '<header><small>ByteWithSahnawaz · Website proposal</small><h1>' + safe(name) + '</h1>' +
+      '<div>Prepared on ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) + '</div></header>' +
+      section('The goal', '<p>A professional online presence for ' + safe(name) + ' that helps customers find you, understand what you offer and get in touch easily.</p>') +
+      (check ? section('Your website today', '<p class="big">' + Number(check.score) + '/100</p>' + ul((check.issues || []).slice(0, 5)) + '<p><small>From our automated check of ' + safe(check.host) + (check.speedTested ? '' : ' (speed not tested)') + '.</small></p>') : '') +
+      section('What we will build', ul(features)) +
+      section('How we work', ul(['We discuss your needs', 'You review the design', 'We build and test it', 'We launch and show you how to use it'])) +
+      (time ? section('Timeline', '<p class="big">' + safe(time) + '</p>') : '') +
+      (price ? section('Investment', '<p class="big">' + safe(price) + '</p>') : '') +
+      section('Next step', '<p>Reply to confirm, or message us on WhatsApp to adjust anything.</p>' +
+        '<p><strong>Sahnawaz Ahmed Laskar</strong><br>Web Developer &amp; UI Designer<br>+91 60024 46148<br>sahnawaz-portfolio.vercel.app</p>'));
+    w.document.close();
   };
 
   // ── Lead tracker ──
@@ -160,12 +221,18 @@
         var use = make('button', 'Use', 'margin-right:8px'); use.className = 'export-btn';
         use.onclick = function () {
           ['name', 'city', 'email', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = x[k] || ''; });
-          el('type').value = x.type || 'Other business'; leadId = x.id;
+          el('type').value = x.type || 'Other business'; leadId = x.id; audit = null;
           el('review').hidden = true; el('audit').textContent = ''; say('Lead loaded. Tap Create email.');
           el('name').scrollIntoView({ behavior: 'smooth' });
         };
         row.appendChild(use);
       }
+      var prop = make('button', 'Proposal', 'margin-right:8px'); prop.className = 'export-btn';
+      prop.onclick = function () {
+        fillProposal(x.name, x.type, x.audit);
+        el('proposal').scrollIntoView({ behavior: 'smooth' });
+      };
+      row.appendChild(prop);
       var pick = make('select', '', 'padding:5px 8px;border-radius:6px;background:var(--bg2);color:var(--text);border:1px solid rgba(128,160,190,.3)');
       Object.keys(STAGES).forEach(function (k) {
         if (k === 'new' && x.status !== 'new') return;
