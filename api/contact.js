@@ -4,6 +4,7 @@ const nodemailer = require('nodemailer');
 const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue }      = require('firebase-admin/firestore');
 const projectBrief = require('../lib/project-brief');
+const outreach = require('../lib/outreach');
 
 // ── AI project brief (sent from the chat assistant) ─────────────────────────
 // Spam guard: a few briefs per visitor per hour (per warm instance), and
@@ -193,6 +194,7 @@ module.exports = async function handler(req, res) {
   }
 
   if (req.body && req.body.mode === 'brief') return sendBrief(req, res);
+  if (req.body && req.body.mode === 'outreach') return outreach(req, res, getDB);
 
   const { name, email, message } = req.body;
 
