@@ -26,6 +26,7 @@
     '<div id="or-review" hidden>' + input('subject', 'Subject') +
     '<textarea id="or-body" rows="12" style="' + field + '"></textarea>' +
     '<p style="opacity:.7;margin:0 0 10px">Your name, website, phone and an opt-out line are added below the message.</p>' +
+    '<label style="display:block;margin:0 0 10px"><input type="checkbox" id="or-attach" checked> Attach the proposal PDF (set timeline and price below)</label>' +
     '<button class="export-btn" id="or-send">Confirm and send</button>' +
     '<p style="margin:16px 0 8px"><strong>WhatsApp message</strong></p>' +
     '<textarea id="or-watext" rows="5" style="' + field + '"></textarea>' +
@@ -59,8 +60,18 @@
   }
   function busy(on) { el('make').disabled = el('send').disabled = el('fetch').disabled = el('save').disabled = on; }
 
+  function proposalData() {
+    return { features: el('pfeatures').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean),
+      time: el('ptime').value.trim(), price: el('pprice').value.trim() };
+  }
   function send() {
-    var d = form(); d.action = 'send'; busy(true); say('Sending…');
+    var d = form(); d.action = 'send';
+    if (el('attach').checked) {
+      d.proposal = proposalData();
+      if (el('pname').value.trim() !== d.name) return say('The proposal below is for a different business. Change its name or untick Attach.');
+      if (!d.proposal.features.length) return say('Add features to the proposal, or untick Attach.');
+    }
+    busy(true); say('Sending…');
     return api(d).then(function () {
       say('Sent to ' + d.email);
       el('review').hidden = true;
@@ -235,6 +246,19 @@
         el('proposal').scrollIntoView({ behavior: 'smooth' });
       };
       row.appendChild(prop);
+      if (x.email && ['sent', 'replied', 'meeting', 'won'].indexOf(x.status) > -1) {
+        var mail = make('button', 'Send proposal', 'margin-right:8px'); mail.className = 'export-btn';
+        mail.onclick = function () {
+          if (el('pname').value.trim() !== x.name) {
+            fillProposal(x.name, x.type, x.audit);
+            el('proposal').scrollIntoView({ behavior: 'smooth' });
+            return say('Check the proposal, add timeline and price, then tap Send proposal again.');
+          }
+          if (!window.confirm('Email the proposal to ' + x.email + '?')) return;
+          api({ action: 'proposal', id: x.id, proposal: proposalData() }).then(function () { window.alert('Proposal sent'); }, function (e) { window.alert(e.message); });
+        };
+        row.appendChild(mail);
+      }
       var pick = make('select', '', 'padding:5px 8px;border-radius:6px;background:var(--bg2);color:var(--text);border:1px solid rgba(128,160,190,.3)');
       Object.keys(STAGES).forEach(function (k) {
         if (k === 'new' && x.status !== 'new') return;
