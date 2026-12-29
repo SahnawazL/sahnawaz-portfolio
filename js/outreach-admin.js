@@ -41,17 +41,54 @@
     '<button class="export-btn" id="or-pmake">Create proposal</button></div>' +
     '<div id="or-list" style="margin-top:22px"></div></div>';
 
+  // ── Pop-up: loading, success, error or notice ──
+  var LOOK = { success: ['✓', '#14b8a6'], error: ['✕', '#f6607f'], info: ['!', '#fbbf24'] };
+  var style = document.createElement('style');
+  style.textContent = '@keyframes orSpin{to{transform:rotate(360deg)}}@keyframes orIn{from{opacity:0;transform:translateY(12px) scale(.96)}}';
+  document.head.appendChild(style);
+  var veil = null;
+  function closePopup() { if (veil) { veil.remove(); veil = null; } }
+  function popup(kind, title, text) {
+    closePopup();
+    var node = function (tag, css, content) {
+      var n = document.createElement(tag); n.style.cssText = css;
+      if (content) n.textContent = content;
+      return n;
+    };
+    veil = node('div', 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(3,8,14,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)');
+    veil.id = 'or-popup';
+    var card = node('div', 'width:100%;max-width:340px;padding:28px 22px;text-align:center;border-radius:18px;background:linear-gradient(160deg,#10253c,#0b1624);border:1px solid rgba(94,234,212,.25);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#e7edf5;animation:orIn .22s ease-out');
+    card.setAttribute('role', kind === 'loading' ? 'status' : 'alertdialog');
+    var look = LOOK[kind];
+    card.appendChild(look
+      ? node('div', 'width:58px;height:58px;margin:0 auto 16px;border-radius:50%;line-height:54px;font-size:28px;font-weight:700;border:2px solid ' + look[1] + ';color:' + look[1], look[0])
+      : node('div', 'width:54px;height:54px;margin:0 auto 18px;border-radius:50%;border:3px solid rgba(94,234,212,.2);border-top-color:#5eead4;animation:orSpin .8s linear infinite'));
+    card.appendChild(node('div', 'font:600 20px/1.3 Playfair Display,Georgia,serif', title));
+    if (text) card.appendChild(node('div', 'margin-top:8px;font-size:14px;line-height:1.5;color:#a9bdd0;overflow-wrap:anywhere', text));
+    if (look) {
+      var ok = node('button', 'margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;font:700 14px inherit;cursor:pointer;background:#0f8f83;color:#fff', 'OK');
+      ok.onclick = closePopup;
+      card.appendChild(ok);
+    }
+    veil.appendChild(card);
+    document.body.appendChild(veil);
+  }
+  function fail(title, message) { say(title + ': ' + message); popup('error', title, message); }
+
   var leadId = '', audit = null;
   function say(t) { el('msg').textContent = t; el('sendmsg').textContent = t; }
   function api(data) {
     var u = firebase.auth().currentUser;
     if (!u) return Promise.reject(new Error('Sign in first'));
+    var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 90000);
     return u.getIdToken().then(function (t) {
       data.mode = 'outreach';
-      return fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(data) });
+      return fetch('/api/contact', { signal: stop.signal, method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(data) });
     }).then(function (r) {
       return r.json().catch(function () { return { error: 'Server error ' + r.status + '. Please try again.' }; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Failed'); return j; });
-    });
+    }).catch(function (e) {
+      throw e.name === 'AbortError' ? new Error('It took too long. Please try again.') : e;
+    }).finally(function () { clearTimeout(timer); });
   }
   function form() {
     var d = {};
@@ -70,27 +107,27 @@
     var d = form(); d.action = 'send';
     if (el('attach').checked) {
       d.proposal = proposalData();
-      if (el('pname').value.trim() !== d.name) return say('The proposal below is for a different business. Change its name or untick Attach.');
-      if (!d.proposal.features.length) return say('Add features to the proposal, or untick Attach.');
+      if (el('pname').value.trim() !== d.name) return fail('Not sent', 'The proposal below is for a different business. Change its name or untick Attach.');
+      if (!d.proposal.features.length) return fail('Not sent', 'Add features to the proposal, or untick Attach.');
     }
-    busy(true); say('Sending…');
+    busy(true); say('Sending…'); popup('loading', 'Sending your email', 'To ' + d.email);
     return api(d).then(function () {
       say('Sent to ' + d.email);
-      window.alert('Email sent to ' + d.email);
+      popup('success', 'Email sent', 'Sent to ' + d.email + (d.proposal ? ', with the proposal attached.' : '.'));
       el('review').hidden = true;
       el('source').textContent = '';
       ['link', 'name', 'city', 'email', 'phone', 'website', 'details', 'focus'].forEach(function (k) { el(k).value = ''; });
       leadId = ''; audit = null; el('audit').textContent = '';
       load();
-    }).catch(function (e) { say('Not sent: ' + e.message); window.alert('Not sent: ' + e.message); }).then(function () { busy(false); });
+    }).catch(function (e) { fail('Email not sent', e.message); }).then(function () { busy(false); });
   }
 
   // Link: look the business up, fill the form, then write the email.
   // Never auto-sends, so a wrong match is always seen first.
   el('fetch').onclick = function () {
     var link = el('link').value.trim();
-    if (!link) return say('Paste a Google Maps link first');
-    busy(true); say('Reading Google Maps…'); el('review').hidden = true; el('source').textContent = '';
+    if (!link) return fail('No link', 'Paste a Google Maps link first.');
+    busy(true); say('Reading Google Maps…'); popup('loading', 'Reading Google Maps', 'Finding the business details…'); el('review').hidden = true; el('source').textContent = '';
     ['name', 'city', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = ''; });
     leadId = ''; audit = null; el('audit').textContent = '';
     api({ action: 'lookup', link: link }).then(function (j) {
@@ -105,7 +142,7 @@
         box.appendChild(a);
       });
       busy(false); el('make').onclick(null, true);
-    }).catch(function (e) { say(e.message); busy(false); });
+    }).catch(function (e) { fail('Could not read the link', e.message); busy(false); });
   };
 
   // If they have a website, check it first and write about what was found
@@ -116,6 +153,7 @@
     var step = Promise.resolve();
     if (d.website) {
       say('Checking their website (up to a minute)…');
+      popup('loading', 'Checking their website', 'This can take up to a minute.');
       step = api({ action: 'audit', website: d.website, type: d.type }).then(function (j) {
         var found = 'WEBSITE CHECK of ' + j.host + ': score ' + j.score + '/100' + (j.speedTested ? '' : ' (speed not tested)') +
           (j.issues.length ? '. Issues:\n- ' + j.issues.join('\n- ') : '. No major issues found.');
@@ -127,21 +165,23 @@
         d.details += '\nThey have a website, but it was not checked.';
       });
     }
-    step.then(function () { say(note + 'Writing…'); d.action = 'draft'; return api(d); }).then(function (j) {
+    step.then(function () { say(note + 'Writing…'); popup('loading', 'Writing your email', 'Drafting, then double-checking it.'); d.action = 'draft'; return api(d); }).then(function (j) {
       var now = form();
       busy(false);
-      if (JSON.stringify([now.name, now.email, now.details, now.website]) !== asked) return say('The details changed while writing. Tap Create email again.');
+      if (JSON.stringify([now.name, now.email, now.details, now.website]) !== asked) return fail('Not ready', 'The details changed while writing. Tap Create email again.');
       if (el('pname').value.trim() !== d.name) fillProposal(d.name, d.type, audit);
       else if (audit) proposalAudit = audit;
       el('subject').value = j.subject; el('body').value = j.body; el('watext').value = j.whatsapp; el('review').hidden = false;
-      if (j.warnings.length) return say(note + 'Please check before sending: ' + j.warnings.join('; '));
+      var shown = function () { el('review').scrollIntoView({ behavior: 'smooth' }); };
+      if (j.warnings.length) { shown(); say(note + 'Please check before sending: ' + j.warnings.join('; ')); return popup('info', 'Check before sending', note + j.warnings.join('. ')); }
       if (!note && !fromLink && el('auto').checked && el('email').value.trim()) return send();
       say(note + 'Draft ready. Read it, edit if needed, then confirm.');
-    }).catch(function (e) { say(e.message); busy(false); });
+      popup(note ? 'info' : 'success', 'Draft ready', note + 'Read it, edit if needed, then confirm.'); shown();
+    }).catch(function (e) { fail('Could not create the email', e.message); busy(false); });
   };
   el('save').onclick = function () {
     var d = form(); d.action = 'save';
-    api(d).then(function (j) { say('Lead saved (' + j.status + ')'); load(); }).catch(function (e) { say(e.message); });
+    api(d).then(function (j) { say('Lead saved (' + j.status + ')'); load(); }).catch(function (e) { fail('Lead not saved', e.message); });
   };
   el('send').onclick = send;
   // A draft belongs to one business: hide it when the business changes
@@ -258,7 +298,8 @@
             return say('Check the proposal, add timeline and price, then tap Send proposal again.');
           }
           if (!window.confirm('Email the proposal to ' + x.email + '?')) return;
-          api({ action: 'proposal', id: x.id, proposal: proposalData() }).then(function () { window.alert('Proposal sent'); }, function (e) { window.alert(e.message); });
+          popup('loading', 'Sending the proposal', 'To ' + x.email);
+          api({ action: 'proposal', id: x.id, proposal: proposalData() }).then(function () { popup('success', 'Proposal sent', 'To ' + x.email); }, function (e) { fail('Proposal not sent', e.message); });
         };
         row.appendChild(mail);
       }
