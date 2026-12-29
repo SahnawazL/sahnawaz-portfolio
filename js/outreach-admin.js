@@ -29,6 +29,7 @@
     '<p style="opacity:.7;margin:0 0 10px">Your name, website, phone and an opt-out line are added below the message.</p>' +
     '<label style="display:block;margin:0 0 10px"><input type="checkbox" id="or-attach" checked> Attach the proposal PDF (set timeline and price below)</label>' +
     '<button class="export-btn" id="or-send">Confirm and send</button>' +
+    '<div id="or-sendmsg" style="margin:10px 0;font-weight:700"></div>' +
     '<p style="margin:16px 0 8px"><strong>WhatsApp message</strong></p>' +
     '<textarea id="or-watext" rows="5" style="' + field + '"></textarea>' +
     '<button class="export-btn" id="or-wa">Open in WhatsApp</button></div>' +
@@ -41,7 +42,7 @@
     '<div id="or-list" style="margin-top:22px"></div></div>';
 
   var leadId = '', audit = null;
-  function say(t) { el('msg').textContent = t; }
+  function say(t) { el('msg').textContent = t; el('sendmsg').textContent = t; }
   function api(data) {
     var u = firebase.auth().currentUser;
     if (!u) return Promise.reject(new Error('Sign in first'));
@@ -49,7 +50,7 @@
       data.mode = 'outreach';
       return fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(data) });
     }).then(function (r) {
-      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Failed'); return j; });
+      return r.json().catch(function () { return { error: 'Server error ' + r.status + '. Please try again.' }; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Failed'); return j; });
     });
   }
   function form() {
@@ -75,12 +76,13 @@
     busy(true); say('Sending…');
     return api(d).then(function () {
       say('Sent to ' + d.email);
+      window.alert('Email sent to ' + d.email);
       el('review').hidden = true;
       el('source').textContent = '';
       ['link', 'name', 'city', 'email', 'phone', 'website', 'details', 'focus'].forEach(function (k) { el(k).value = ''; });
       leadId = ''; audit = null; el('audit').textContent = '';
       load();
-    }).catch(function (e) { say(e.message); }).then(function () { busy(false); });
+    }).catch(function (e) { say('Not sent: ' + e.message); window.alert('Not sent: ' + e.message); }).then(function () { busy(false); });
   }
 
   // Link: look the business up, fill the form, then write the email.
