@@ -66,7 +66,7 @@
     card.appendChild(node('div', 'font:600 20px/1.3 Playfair Display,Georgia,serif', title));
     if (text) card.appendChild(node('div', 'margin-top:8px;font-size:14px;line-height:1.5;color:#a9bdd0;overflow-wrap:anywhere', text));
     if (look) {
-      var ok = node('button', 'margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;font:700 14px inherit;cursor:pointer;background:#0f8f83;color:#fff', 'OK');
+      var ok = node('button', 'margin-top:20px;width:100%;padding:12px;border:0;border-radius:10px;font-family:inherit;font-weight:700;font-size:14px;cursor:pointer;background:#0f8f83;color:#fff', 'OK');
       ok.onclick = closePopup;
       card.appendChild(ok);
     }
@@ -155,6 +155,7 @@
       say('Checking their website (up to a minute)…');
       popup('loading', 'Checking their website', 'This can take up to a minute.');
       step = api({ action: 'audit', website: d.website, type: d.type }).then(function (j) {
+        if (typeof j.score !== 'number') { note = 'Their website could not be scored. '; d.details += '\nThey have a website, but it was not checked.'; return; }
         var found = 'WEBSITE CHECK of ' + j.host + ': score ' + j.score + '/100' + (j.speedTested ? '' : ' (speed not tested)') +
           (j.issues.length ? '. Issues:\n- ' + j.issues.join('\n- ') : '. No major issues found.');
         el('audit').textContent = found;
@@ -162,7 +163,9 @@
         d.details += '\n' + found;
       }, function (e) {
         note = e.message + '. ';
-        d.details += '\nThey have a website, but it was not checked.';
+        d.details += /social or listing page/.test(e.message)
+          ? '\nTheir online link is a social or listing page, not their own website.'
+          : '\nThey have a website, but it was not checked.';
       });
     }
     step.then(function () { say(note + 'Writing…'); popup('loading', 'Writing your email', 'Drafting, then double-checking it.'); d.action = 'draft'; return api(d); }).then(function (j) {
