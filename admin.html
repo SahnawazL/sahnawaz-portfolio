@@ -1996,6 +1996,7 @@
 
   /* ── Load everything ── */
   function loadAll() {
+    chatStatsNow = {};
     return loadVisitors().then(function() {
       return Promise.all([loadReviews(), loadLikes(), loadResume(), loadChats(), loadCallbacks(), loadInbox(), loadAudience(), loadAdminData()]);
     }).then(function() {
@@ -2300,6 +2301,32 @@
     renderVisitors(filtered);
   }
 
+  /* ── Chat stats without re-reading every message ──
+     Reading whole conversations on each load used up the free daily Firestore
+     reads. One read gets the newest message; the full history is fetched only
+     when that message has changed since last time (counts kept in this browser). */
+  var chatStatsNow = {};
+  function chatStats(uid) {
+    if (chatStatsNow[uid]) return chatStatsNow[uid];
+    var messages = db.collection('chatHistory').doc(uid).collection('messages');
+    var key = 'adm_chat_' + uid;
+    var job = messages.orderBy('createdAt', 'desc').limit(1).get().then(function (snap) {
+      var last = snap.empty ? null : snap.docs[0].data();
+      var stamp = last ? millisSafe(last.createdAt) : 0;
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(key)); } catch (e) {}
+      if (stamp && saved && saved.stamp === stamp) return { last: last, total: saved.total, user: saved.user };
+      return messages.get().then(function (all) {
+        var user = 0;
+        all.forEach(function (d) { if (d.data().role === 'user') user++; });
+        if (stamp) { try { localStorage.setItem(key, JSON.stringify({ stamp: stamp, total: all.size, user: user })); } catch (e) {} }
+        return { last: last, total: all.size, user: user };
+      });
+    });
+    chatStatsNow[uid] = job;
+    return job;
+  }
+
   /* ── Visitors ── */
   function loadVisitors() {
     var visitorMap = {};
@@ -2354,28 +2381,11 @@
       var visitors = Object.values(visitorMap);
 
       var chatPromises = visitors.map(function(v) {
-        // Separate query for count (user messages only)
-        var countPromise = db.collection('chatHistory').doc(v.uid).collection('messages')
-          .where('role', '==', 'user').get()
-          .then(function(snap) { v.chats = snap.size; })
-          .catch(function() { v.chats = 0; });
-
-        // Separate query for last message timestamp
-        var tsPromise = db.collection('chatHistory').doc(v.uid).collection('messages')
-          .orderBy('createdAt', 'desc').limit(1).get()
-          .then(function(snap) {
-            if (!snap.empty) {
-              var lastMsg = snap.docs[0].data();
-              if (lastMsg.createdAt) {
-                var msgMillis = lastMsg.createdAt.toMillis ? lastMsg.createdAt.toMillis() : new Date(lastMsg.createdAt).getTime();
-                var seenMillis = v.lastSeen ? (v.lastSeen.toMillis ? v.lastSeen.toMillis() : new Date(v.lastSeen).getTime()) : 0;
-                if (msgMillis > seenMillis) v.lastSeen = lastMsg.createdAt;
-              }
-            }
-          })
-          .catch(function() {});
-
-        return Promise.all([countPromise, tsPromise]);
+        return chatStats(v.uid).then(function (st) {
+          v.chats = st.user;
+          var ts = st.last && st.last.createdAt;
+          if (ts && millisSafe(ts) > millisSafe(v.lastSeen)) v.lastSeen = ts;
+        }).catch(function () { v.chats = 0; });
       });
 
       return Promise.all(chatPromises).then(function() {
@@ -3857,11 +3867,10 @@
         var parentDoc = snap.docs.find(function(d) { return d.id === uid; });
         var parentData = parentDoc ? parentDoc.data() : {};
 
-        return db.collection('chatHistory').doc(uid).collection('messages')
-          .orderBy('createdAt', 'desc').limit(1).get()
-          .then(function(msgSnap) {
-            if (msgSnap.empty) return null; /* doc exists but has no messages */
-            var lastMsg = msgSnap.docs[0].data();
+        return chatStats(uid)
+          .then(function(st) {
+            if (!st.last) return null; /* doc exists but has no messages */
+            var lastMsg = st.last;
 
             /* Enrich with name/email/avatar: prefer allVisitors, then chatHistory parent doc */
             var vInfo = allVisitors.find(function(v) { return v.uid === uid; }) || {};
@@ -3888,11 +3897,9 @@
           return;
         }
 
-        /* Get total message counts per visitor */
+        /* Total message counts come from the same cached stats */
         var countTasks = rows.map(function(row) {
-          return db.collection('chatHistory').doc(row.uid).collection('messages').get()
-            .then(function(s) { row.msgCount = s.size; })
-            .catch(function() {});
+          return chatStats(row.uid).then(function(st) { row.msgCount = st.total; }).catch(function() {});
         });
 
         return Promise.all(countTasks).then(function() {
@@ -4447,7 +4454,7 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
     if (document.getElementById('dashboard').style.display === 'none') return;
-    if (Date.now() - lastLoadAt > 5 * 60e3) doRefresh();
+    if (Date.now() - lastLoadAt > 60 * 60e3) doRefresh();
   });
 
 </script>
