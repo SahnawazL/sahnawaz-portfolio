@@ -234,6 +234,19 @@
     ['name', 'city', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = ''; });
     leadId = ''; audit = null; el('audit').textContent = '';
     api({ action: 'lookup', link: link }).then(function (j) {
+      // Without Google's details only the name is known, so do not write or claim anything yet
+      el('nosite').checked = !j.partial;
+      if (j.partial) {
+        el('name').value = j.name; el('city').value = j.city;
+        var guess = [['School', /school|academy|vidyalaya|college/i], ['Hotel', /hotel|lodge|residency|resort|guest house/i],
+          ['Restaurant', /restaurant|cafe|café|dhaba|kitchen|biryani|bakery|food/i], ['Clinic', /clinic|hospital|dental|diagnostic/i],
+          ['Shop', /store|shop|mart|emporium|traders/i]].filter(function (g) { return g[1].test(j.name); })[0];
+        el('type').value = guess ? guess[0] : 'Other business';
+        fillProposal(j.name, el('type').value, null);
+        busy(false);
+        say('Filled the name from your link. Add a few details, then tap Create email.');
+        return popup('info', 'Name filled from your link', j.reason + '. Add the type, phone and a few details from Google Maps, tick the website box if they have none, then tap Create email.');
+      }
       ['name', 'city', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = j[k] || ''; });
       el('type').value = j.type; if (!el('type').value) el('type').value = 'Other business';
       var box = el('source');
