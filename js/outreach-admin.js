@@ -18,6 +18,7 @@
     '<select id="or-type" style="' + field + '"><option>Shop</option><option>Restaurant</option><option>Hotel</option><option>School</option><option>Clinic</option><option>Other business</option></select>' +
     input('city', 'City / area') + input('email', 'Email') + input('phone', 'Phone (for WhatsApp)') +
     input('website', 'Their website, if they have one (it gets checked)') +
+    '<label style="display:block;margin:0 0 10px"><input type="checkbox" id="or-nosite" checked> I could not find a website for them (the email will say so)</label>' +
     '<textarea id="or-details" rows="5" placeholder="Paste details from Google Maps or describe them: what they sell, what is special, whether they have a website" style="' + field + '"></textarea>' +
     input('focus', 'Anything the AI should focus on (optional)') +
     '<label style="display:block;margin:0 0 12px"><input type="checkbox" id="or-auto"> Send automatically if the draft passes the checks</label>' +
@@ -94,6 +95,7 @@
     var d = {};
     ['name', 'type', 'city', 'email', 'phone', 'website', 'details', 'focus', 'subject', 'body'].forEach(function (k) { d[k] = el(k).value.trim(); });
     d.leadId = leadId;
+    d.noSite = el('nosite').checked && !d.website;
     d.audit = audit;
     return d;
   }
@@ -148,7 +150,7 @@
   // If they have a website, check it first and write about what was found
   el('make').onclick = function (event, fromLink) {
     var d = form(), note = '';
-    var asked = JSON.stringify([d.name, d.email, d.details, d.website]);
+    var asked = JSON.stringify([d.name, d.email, d.details, d.website, el('nosite').checked]);
     busy(true); el('review').hidden = true; el('audit').textContent = ''; audit = null;
     var step = Promise.resolve();
     if (d.website) {
@@ -171,7 +173,7 @@
     step.then(function () { say(note + 'Writing…'); popup('loading', 'Writing your email', 'Drafting, then double-checking it.'); d.action = 'draft'; return api(d); }).then(function (j) {
       var now = form();
       busy(false);
-      if (JSON.stringify([now.name, now.email, now.details, now.website]) !== asked) return fail('Not ready', 'The details changed while writing. Tap Create email again.');
+      if (JSON.stringify([now.name, now.email, now.details, now.website, el('nosite').checked]) !== asked) return fail('Not ready', 'The details changed while writing. Tap Create email again.');
       if (el('pname').value.trim() !== d.name) fillProposal(d.name, d.type, audit);
       else if (audit) proposalAudit = audit;
       el('subject').value = j.subject; el('body').value = j.body; el('watext').value = j.whatsapp; el('review').hidden = false;
@@ -191,6 +193,7 @@
   ['name', 'type', 'city', 'website', 'details', 'focus'].forEach(function (k) {
     el(k).oninput = function () { el('review').hidden = true; if (k === 'website' || k === 'name') audit = null; };
   });
+  el('nosite').onchange = function () { el('review').hidden = true; };
   el('wa').onclick = function () {
     var p = el('phone').value.replace(/\D/g, '');
     if (p.length === 10) p = '91' + p;
@@ -200,7 +203,7 @@
     el('save').onclick();
   };
 
-  // ── Proposal PDF: a designed page the browser saves as PDF ──
+  // ── Proposal PDF: downloads the same file that gets attached ──
   var FEATURES = {
     Restaurant: ['Digital menu', 'Online ordering', 'Table booking', 'QR menu'],
     Hotel: ['Room booking', 'Photo gallery', 'Enquiry form'],
@@ -220,37 +223,19 @@
   el('name').addEventListener('change', function () { fillProposal(el('name').value.trim(), el('type').value, null); });
   el('pname').oninput = function () { proposalAudit = null; };
   el('pmake').onclick = function () {
-    var name = el('pname').value.trim();
-    var features = el('pfeatures').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
-    if (!name || !features.length) return say('Add the business name and features for the proposal');
-    var w = window.open('', '_blank');
-    if (!w) return say('Allow pop-ups to open the proposal');
-    var safe = function (s) { var n = document.createElement('div'); n.textContent = s; return n.innerHTML; };
-    var section = function (title, inner) { return '<section><h2>' + title + '</h2>' + inner + '</section>'; };
-    var ul = function (list) { return '<ul>' + list.map(function (x) { return '<li>' + safe(x) + '</li>'; }).join('') + '</ul>'; };
-    var check = proposalAudit || (audit && el('name').value.trim() === name ? audit : null);
-    var time = el('ptime').value.trim(), price = el('pprice').value.trim();
-    w.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-      '<title>Proposal for ' + safe(name) + '</title>' +
-      '<style>@page{size:A4;margin:14mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      'body{margin:0 auto;max-width:720px;padding:16px;font:14px/1.6 Segoe UI,Arial,sans-serif;color:#22313f;background:#fff}' +
-      'header{background:#0b1f33;color:#fff;padding:30px 28px;border-bottom:5px solid #14b8a6;border-radius:10px}' +
-      'header small{color:#5eead4;letter-spacing:2px;text-transform:uppercase}h1{font:30px/1.25 Georgia,serif;margin:14px 0 4px}' +
-      'h2{font:19px Georgia,serif;color:#0b1f33;border-bottom:1px solid #d5dde4;padding-bottom:6px;margin:24px 0 10px}' +
-      'section{break-inside:avoid}li{margin:4px 0}.big{font-size:22px;font-weight:700;color:#0f8f83}' +
-      'button{margin:0 0 14px;padding:12px 22px;background:#0f8f83;color:#fff;border:0;border-radius:8px;font-weight:700}@media print{button{display:none}}</style>' +
-      '<button onclick="window.print()">Save as PDF</button>' +
-      '<header><small>ByteWithSahnawaz · Website proposal</small><h1>' + safe(name) + '</h1>' +
-      '<div>Prepared on ' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) + '</div></header>' +
-      section('The goal', '<p>A professional online presence for ' + safe(name) + ' that helps customers find you, understand what you offer and get in touch easily.</p>') +
-      (check ? section('Your website today', '<p class="big">' + Number(check.score) + '/100</p>' + ul((check.issues || []).slice(0, 5)) + '<p><small>From our automated check of ' + safe(check.host) + (check.speedTested ? '' : ' (speed not tested)') + '.</small></p>') : '') +
-      section('What we will build', ul(features)) +
-      section('How we work', ul(['We discuss your needs', 'You review the design', 'We build and test it', 'We launch and show you how to use it'])) +
-      (time ? section('Timeline', '<p class="big">' + safe(time) + '</p>') : '') +
-      (price ? section('Investment', '<p class="big">' + safe(price) + '</p>') : '') +
-      section('Next step', '<p>Reply to confirm, or message us on WhatsApp to adjust anything.</p>' +
-        '<p><strong>Sahnawaz Ahmed Laskar</strong><br>Web Developer &amp; UI Designer<br>+91 60024 46148<br>sahnawaz-portfolio.vercel.app</p>'));
-    w.document.close();
+    var name = el('pname').value.trim(), data = proposalData();
+    if (!name || !data.features.length) return fail('No proposal yet', 'Add the business name and features first.');
+    popup('loading', 'Creating the proposal', 'Designing your PDF…');
+    api({ action: 'pdf', name: name, type: el('type').value, proposal: data,
+      audit: proposalAudit || (audit && el('name').value.trim() === name ? audit : null) }).then(function (j) {
+      var bytes = Uint8Array.from(atob(j.data), function (c) { return c.charCodeAt(0); });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      a.download = j.file;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      popup('success', 'Proposal ready', j.file + ' has been downloaded.');
+    }).catch(function (e) { fail('Could not create the PDF', e.message); });
   };
 
   // ── Lead tracker ──
