@@ -2,45 +2,109 @@
 (function () {
   var root = document.getElementById('panel-outreach');
   if (!root) return;
-  var field = 'width:100%;box-sizing:border-box;padding:11px 12px;margin:0 0 10px;border-radius:8px;border:1px solid rgba(128,160,190,.3);background:var(--bg2);color:var(--text);font:inherit';
   var el = function (id) { return document.getElementById('or-' + id); };
-  var input = function (id, ph) { return '<input id="or-' + id + '" placeholder="' + ph + '" style="' + field + '">'; };
+  var input = function (id, ph) { return '<input id="or-' + id + '" class="or-field" placeholder="' + ph + '" aria-label="' + ph + '">'; };
+  var area = function (id, rows, ph) { return '<textarea id="or-' + id + '" class="or-field" rows="' + rows + '" placeholder="' + ph + '" aria-label="' + (ph || id) + '"></textarea>'; };
+  var head = function (icon, title, sub) { return '<div class="or-head"><span class="or-icon">' + icon + '</span><div><h3>' + title + '</h3><p>' + sub + '</p></div></div>'; };
+  var check = function (id, label, on) { return '<label class="or-switch"><input type="checkbox" id="or-' + id + '"' + (on ? ' checked' : '') + '><i></i><span>' + label + '</span></label>'; };
+  var stat = function (id, label) { return '<div><b id="or-n-' + id + '">–</b><span>' + label + '</span></div>'; };
+
+  // Glass look and motion, scoped to this panel. Movement stops for people who ask for less of it
+  var skin = document.createElement('style');
+  skin.textContent = [
+    '#panel-outreach{position:relative;overflow-x:clip}',
+    '#panel-outreach [hidden]{display:none!important}',
+    '.or-wrap{position:relative;max-width:660px;isolation:isolate}',
+    '.or-glow{position:absolute;z-index:-1;border-radius:50%;pointer-events:none;width:300px;height:300px;opacity:.55;animation:orDrift 14s ease-in-out infinite alternate}',
+    '.or-glow.a{top:-60px;left:0;background:radial-gradient(circle,rgba(45,212,191,.32),transparent 68%)}',
+    '.or-glow.b{top:320px;right:-110px;background:radial-gradient(circle,rgba(96,165,250,.30),transparent 68%);animation-delay:-7s}',
+    '.or-hero,.or-card{position:relative;margin:0 0 14px;padding:18px 16px;border-radius:20px;border:1px solid rgba(255,255,255,.10);background:linear-gradient(150deg,rgba(255,255,255,.075),rgba(255,255,255,.018));box-shadow:0 16px 40px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}',
+    '.panel.active .or-hero,.panel.active .or-card{animation:orRise .5s cubic-bezier(.2,.8,.2,1) backwards}',
+    '.panel.active .or-card:nth-of-type(2){animation-delay:.07s}.panel.active .or-card:nth-of-type(3){animation-delay:.14s}.panel.active .or-card:nth-of-type(4){animation-delay:.21s}',
+    '.or-hero{overflow:hidden}',
+    '.or-hero::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.09),transparent);animation:orSheen 6s ease-in-out infinite;pointer-events:none}',
+    '.or-hero h2{margin:0;font:700 26px/1.2 "Playfair Display",Georgia,serif;background:linear-gradient(90deg,#fff,#5eead4,#93c5fd,#fff);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:orFlow 9s linear infinite}',
+    '.or-hero>p{margin:6px 0 14px;font-size:.82rem;color:#9fb6cc}',
+    '.or-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}',
+    '.or-stats div{padding:9px 4px;text-align:center;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}',
+    '.or-stats b{display:block;font-size:1.25rem;color:#fff}.or-stats span{font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:#7f97ad}',
+    '.or-head{display:flex;gap:12px;align-items:center;margin:0 0 14px}',
+    '.or-head h3{margin:0;font-size:.98rem;color:#fff}.or-head p{margin:2px 0 0;font-size:.76rem;color:#8ba3b9}',
+    '.or-icon{flex:none;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:12px;font-size:18px;background:linear-gradient(135deg,rgba(45,212,191,.28),rgba(59,130,246,.28));border:1px solid rgba(255,255,255,.14);animation:orFloat 4s ease-in-out infinite}',
+    '.or-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));column-gap:10px}',
+    '#panel-outreach .or-field{display:block;width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.11);background-color:rgba(4,12,22,.55);color:var(--text);font:inherit;font-size:16px;outline:0;transition:border-color .2s,box-shadow .2s,background-color .2s}',
+    '#panel-outreach select.or-field option{background:#0d1e30}',
+    '#panel-outreach textarea.or-field{resize:vertical;line-height:1.5}',
+    '#panel-outreach .or-field:focus{border-color:rgba(94,234,212,.7);box-shadow:0 0 0 4px rgba(45,212,191,.14);background-color:rgba(8,24,40,.8)}',
+    '#panel-outreach .export-btn{position:relative;overflow:hidden;padding:9px 16px;border-radius:11px;font-size:.76rem;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#cfe6f7;transition:transform .15s,box-shadow .25s,background .2s,border-color .2s}',
+    '#panel-outreach .export-btn:hover{transform:translateY(-2px);border-color:rgba(94,234,212,.55);box-shadow:0 8px 20px rgba(0,0,0,.35)}',
+    '#panel-outreach .export-btn:active{transform:scale(.96)}',
+    '#panel-outreach .export-btn:disabled{opacity:.5;cursor:wait;transform:none}',
+    '#panel-outreach .export-btn.or-go{border:0;color:#fff;font-size:.84rem;padding:12px 20px;background:linear-gradient(100deg,#0f9d8e,#2563eb,#0f9d8e);background-size:220% 100%;box-shadow:0 8px 24px rgba(37,99,235,.32);animation:orFlow 5s linear infinite}',
+    '#panel-outreach .export-btn.or-on{border-color:rgba(94,234,212,.7);background:linear-gradient(135deg,rgba(45,212,191,.24),rgba(59,130,246,.24));color:#fff}',
+    '.or-switch{display:flex;align-items:center;gap:11px;margin:0 0 12px;font-size:.84rem;cursor:pointer;position:relative}',
+    '.or-switch input{position:absolute;opacity:0;width:40px;height:22px;margin:0;cursor:pointer}',
+    '.or-switch i{flex:none;width:40px;height:22px;border-radius:20px;background:rgba(255,255,255,.14);position:relative;pointer-events:none;transition:background .25s}',
+    '.or-switch i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .25s cubic-bezier(.3,1.5,.6,1)}',
+    '.or-switch input:checked+i{background:linear-gradient(90deg,#0f9d8e,#2563eb)}.or-switch input:checked+i::after{transform:translateX(18px)}',
+    '.or-switch input:focus-visible+i{outline:2px solid #5eead4;outline-offset:2px}',
+    '.or-note{margin:10px 0 0;padding:10px 13px;border-radius:12px;font-size:.82rem;line-height:1.5;background:rgba(56,189,248,.09);border:1px solid rgba(56,189,248,.22);animation:orRise .3s ease-out}',
+    '.or-note:empty{display:none}#or-audit{white-space:pre-line}',
+    '#or-review{animation:orRise .45s ease-out}',
+    '.or-lead{margin:10px 0 0;padding:13px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);animation:orRise .4s ease-out backwards;transition:transform .2s,border-color .2s}',
+    '.or-lead:hover{transform:translateY(-2px);border-color:rgba(94,234,212,.4)}',
+    '.or-top{display:flex;align-items:center;gap:11px;margin:0 0 10px;min-width:0}.or-top>div{flex:1;min-width:0}',
+    '.or-face{flex:none;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;background:linear-gradient(135deg,#0f9d8e,#2563eb)}',
+    '.or-name{font-weight:700;color:#fff;overflow-wrap:anywhere}.or-meta{font-size:.76rem;color:#8ba3b9;overflow-wrap:anywhere}',
+    '.or-pill{flex:none;padding:3px 10px;border-radius:20px;font-size:.66rem;font-weight:700;border:1px solid currentColor;color:#93c5fd}',
+    '.or-pill.replied,.or-pill.meeting{color:#fbbf24}.or-pill.won{color:#4ade80}.or-pill.lost,.or-pill.optout{color:#f6607f}.or-pill.new{color:#5eead4}',
+    '.or-lead .export-btn{margin:0 8px 6px 0}',
+    '.or-lead select{padding:8px 10px;border-radius:10px;background:#0d1e30;color:var(--text);border:1px solid rgba(255,255,255,.14)}',
+    '@keyframes orRise{from{opacity:0;transform:translateY(16px)}}',
+    '@keyframes orDrift{to{transform:translate(40px,50px) scale(1.15)}}',
+    '@keyframes orFloat{50%{transform:translateY(-4px)}}',
+    '@keyframes orFlow{to{background-position:-220% 0}}',
+    '@keyframes orSheen{0%,55%{left:-60%}100%{left:130%}}',
+    '@keyframes orPop{from{opacity:0;transform:scale(.4)}}',
+    '@keyframes orFade{from{opacity:0}}',
+    '@media (prefers-reduced-motion:reduce){#panel-outreach *,#panel-outreach *::after,#or-popup,#or-popup *{animation:none!important;transition:none!important}}'
+  ].join('');
+  document.head.appendChild(skin);
+
   root.innerHTML =
     '<div class="section-head"><span class="section-head-title">Outreach</span><div class="section-head-line"></div></div>' +
-    '<div style="max-width:640px">' +
-    '<div style="padding:14px;margin:0 0 18px;border:1px solid rgba(128,160,190,.3);border-radius:10px">' +
-    '<p style="margin:0 0 10px"><strong>From a Google Maps link</strong></p>' +
+    '<div class="or-wrap"><span class="or-glow a"></span><span class="or-glow b"></span>' +
+    '<div class="or-hero"><h2>Outreach Studio</h2><p>Find a business, write the email, attach the proposal, follow up.</p>' +
+    '<div class="or-stats">' + stat('all', 'Leads') + stat('sent', 'Sent') + stat('replied', 'Replied') + stat('won', 'Won') + '</div></div>' +
+    '<div class="or-card">' + head('📍', 'From a Google Maps link', 'Paste the link and the form fills itself') +
     input('link', 'Paste the Google Maps share link') +
-    '<button class="export-btn" id="or-fetch">Generate from link</button>' +
-    '<div id="or-source" style="margin-top:8px;font-size:.8rem"></div></div>' +
-    '<p style="margin:0 0 10px"><strong>Details</strong> (type them, or filled from the link)</p>' +
-    input('name', 'Business name *') +
-    '<select id="or-type" style="' + field + '"><option>Shop</option><option>Restaurant</option><option>Hotel</option><option>School</option><option>Clinic</option><option>Other business</option></select>' +
+    '<button class="export-btn or-go" id="or-fetch">✨ Generate from link</button>' +
+    '<div id="or-source" class="or-note"></div></div>' +
+    '<div class="or-card">' + head('🏪', 'Business details', 'Type them, or check what the link filled') +
+    '<div class="or-grid">' + input('name', 'Business name *') +
+    '<select id="or-type" class="or-field" aria-label="Business type"><option>Shop</option><option>Restaurant</option><option>Hotel</option><option>School</option><option>Clinic</option><option>Other business</option></select>' +
     input('city', 'City / area') + input('email', 'Email') + input('phone', 'Phone (for WhatsApp)') +
-    input('website', 'Their website, if they have one (it gets checked)') +
-    '<label style="display:block;margin:0 0 10px"><input type="checkbox" id="or-nosite" checked> I could not find a website for them (the email will say so)</label>' +
-    '<textarea id="or-details" rows="5" placeholder="Paste details from Google Maps or describe them: what they sell, what is special, whether they have a website" style="' + field + '"></textarea>' +
+    input('website', 'Their website, if any (it gets checked)') + '</div>' +
+    check('nosite', 'I could not find a website for them (the email will say so)', true) +
+    area('details', 5, 'Paste details from Google Maps or describe them: what they sell, what is special') +
     input('focus', 'Anything the AI should focus on (optional)') +
-    '<label style="display:block;margin:0 0 12px"><input type="checkbox" id="or-auto"> Send automatically if the draft passes the checks</label>' +
-    '<button class="export-btn" id="or-make">Create email</button> <button class="export-btn" id="or-save">Save lead</button>' +
-    '<div id="or-audit" style="margin-top:10px;font-size:.85rem;white-space:pre-line"></div>' +
-    '<div id="or-msg" style="margin:12px 0"></div>' +
-    '<div id="or-review" hidden>' + input('subject', 'Subject') +
-    '<textarea id="or-body" rows="12" style="' + field + '"></textarea>' +
-    '<p style="opacity:.7;margin:0 0 10px">Your name, website, phone and an opt-out line are added below the message.</p>' +
-    '<label style="display:block;margin:0 0 10px"><input type="checkbox" id="or-attach" checked> Attach the proposal PDF (set timeline and price below)</label>' +
-    '<button class="export-btn" id="or-send">Confirm and send</button>' +
-    '<div id="or-sendmsg" style="margin:10px 0;font-weight:700"></div>' +
-    '<p style="margin:16px 0 8px"><strong>WhatsApp message</strong></p>' +
-    '<textarea id="or-watext" rows="5" style="' + field + '"></textarea>' +
-    '<button class="export-btn" id="or-wa">Open in WhatsApp</button></div>' +
-    '<div id="or-proposal" style="margin-top:22px;padding:14px;border:1px solid rgba(128,160,190,.3);border-radius:10px">' +
-    '<p style="margin:0 0 10px"><strong>Proposal PDF</strong></p>' +
-    input('pname', 'Prepared for (business name) *') +
-    '<textarea id="or-pfeatures" rows="6" placeholder="Features, one per line" style="' + field + '"></textarea>' +
-    input('ptime', 'Timeline, e.g. 2 to 3 weeks') + input('pprice', 'Price, e.g. ₹ amount') +
-    '<button class="export-btn" id="or-pmake">Create proposal</button></div>' +
-    '<div id="or-list" style="margin-top:22px"></div></div>';
+    check('auto', 'Send automatically if the draft passes the checks') +
+    '<button class="export-btn or-go" id="or-make">✉️ Create email</button> <button class="export-btn" id="or-save">Save lead</button>' +
+    '<div id="or-audit" class="or-note"></div>' +
+    '<div id="or-msg" class="or-note"></div>' +
+    '<div id="or-review" hidden><div style="height:1px;margin:18px 0;background:linear-gradient(90deg,transparent,rgba(94,234,212,.5),transparent)"></div>' +
+    head('📝', 'Review and send', 'Edit anything before it goes') + input('subject', 'Subject') + area('body', 12, '') +
+    '<p style="opacity:.7;margin:0 0 12px;font-size:.78rem">Your name, website, phone and an opt-out line are added below the message.</p>' +
+    check('attach', 'Attach the proposal PDF (set timeline and price below)', true) +
+    '<button class="export-btn or-go" id="or-send">🚀 Confirm and send</button>' +
+    '<div id="or-sendmsg" class="or-note"></div>' +
+    '<p style="margin:18px 0 8px"><strong>WhatsApp message</strong></p>' + area('watext', 5, '') +
+    '<button class="export-btn" id="or-wa">💬 Open in WhatsApp</button></div></div>' +
+    '<div class="or-card" id="or-proposal">' + head('📄', 'Proposal PDF', 'The same file that gets attached') +
+    input('pname', 'Prepared for (business name) *') + area('pfeatures', 6, 'Features, one per line') +
+    '<div class="or-grid">' + input('ptime', 'Timeline, e.g. 2 to 3 weeks') + input('pprice', 'Price, e.g. ₹ amount') + '</div>' +
+    '<button class="export-btn or-go" id="or-pmake">⬇️ Create proposal</button></div>' +
+    '<div class="or-card">' + head('📊', 'Lead tracker', 'Everyone you saved or wrote to') + '<div id="or-list"></div></div></div>';
 
   // ── Pop-up: loading, success, error or notice ──
   var LOOK = { success: ['✓', '#14b8a6'], error: ['✕', '#f6607f'], info: ['!', '#fbbf24'] };
@@ -56,13 +120,13 @@
       if (content) n.textContent = content;
       return n;
     };
-    veil = node('div', 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(3,8,14,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)');
+    veil = node('div', 'animation:orFade .2s ease-out;position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(3,8,14,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)');
     veil.id = 'or-popup';
     var card = node('div', 'width:100%;max-width:340px;padding:28px 22px;text-align:center;border-radius:18px;background:linear-gradient(160deg,#10253c,#0b1624);border:1px solid rgba(94,234,212,.25);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#e7edf5;animation:orIn .22s ease-out');
     card.setAttribute('role', kind === 'loading' ? 'status' : 'alertdialog');
     var look = LOOK[kind];
     card.appendChild(look
-      ? node('div', 'width:58px;height:58px;margin:0 auto 16px;border-radius:50%;line-height:54px;font-size:28px;font-weight:700;border:2px solid ' + look[1] + ';color:' + look[1], look[0])
+      ? node('div', 'animation:orPop .4s cubic-bezier(.3,1.6,.5,1) .08s backwards;width:58px;height:58px;margin:0 auto 16px;border-radius:50%;line-height:54px;font-size:28px;font-weight:700;border:2px solid ' + look[1] + ';color:' + look[1], look[0])
       : node('div', 'width:54px;height:54px;margin:0 auto 18px;border-radius:50%;border:3px solid rgba(94,234,212,.2);border-top-color:#5eead4;animation:orSpin .8s linear infinite'));
     card.appendChild(node('div', 'font:600 20px/1.3 Playfair Display,Georgia,serif', title));
     if (text) card.appendChild(node('div', 'margin-top:8px;font-size:14px;line-height:1.5;color:#a9bdd0;overflow-wrap:anywhere', text));
@@ -249,20 +313,31 @@
   }
   function render() {
     var list = el('list'); list.textContent = '';
-    list.appendChild(make('p', 'Lead tracker', 'font-weight:700;margin:0 0 8px'));
+    var count = function (keys) { return leads.filter(function (x) { return keys.indexOf(x.status) > -1; }).length; };
+    el('n-all').textContent = leads.length;
+    el('n-sent').textContent = count(['sent', 'replied', 'meeting', 'won', 'lost', 'optout']);
+    el('n-replied').textContent = count(['replied', 'meeting', 'won']);
+    el('n-won').textContent = count(['won']);
     ['all'].concat(Object.keys(STAGES)).forEach(function (k) {
       var n = leads.filter(function (x) { return k === 'all' || x.status === k; }).length;
-      var b = make('button', (STAGES[k] || 'All') + ' ' + n, 'margin:0 6px 6px 0' + (shown === k ? ';border-color:var(--cyan)' : ''));
-      b.className = 'export-btn';
+      var b = make('button', (STAGES[k] || 'All') + ' ' + n, 'margin:0 6px 6px 0');
+      b.className = 'export-btn' + (shown === k ? ' or-on' : '');
       b.onclick = function () { shown = k; render(); };
       list.appendChild(b);
     });
-    leads.filter(function (x) { return shown === 'all' || x.status === shown; }).forEach(function (x) {
-      var row = make('div', '', 'padding:10px 0;border-top:1px solid rgba(128,160,190,.2)');
-      row.appendChild(make('div', x.name, 'font-weight:700'));
-      row.appendChild(make('div', [x.email, x.phone, x.day, STAGES[x.status] || x.status].filter(Boolean).join(' · '), 'font-size:.82rem;opacity:.75;margin:2px 0 6px'));
+    leads.filter(function (x) { return shown === 'all' || x.status === shown; }).forEach(function (x, i) {
+      var part = function (tag, cls, text) { var n = make(tag, text); n.className = cls; return n; };
+      var row = part('div', 'or-lead');
+      row.style.animationDelay = Math.min(i, 8) * 50 + 'ms';
+      var top = part('div', 'or-top'), who = make('div');
+      who.appendChild(part('div', 'or-name', x.name));
+      who.appendChild(part('div', 'or-meta', [x.email, x.phone, x.day].filter(Boolean).join(' · ')));
+      top.appendChild(part('span', 'or-face', String(x.name || '?').charAt(0).toUpperCase()));
+      top.appendChild(who);
+      top.appendChild(part('span', 'or-pill ' + (STAGES[x.status] ? x.status : ''), STAGES[x.status] || x.status));
+      row.appendChild(top);
       if (x.status === 'new') {
-        var use = make('button', 'Use', 'margin-right:8px'); use.className = 'export-btn';
+        var use = make('button', 'Use', ''); use.className = 'export-btn';
         use.onclick = function () {
           ['name', 'city', 'email', 'phone', 'website', 'details'].forEach(function (k) { el(k).value = x[k] || ''; });
           el('type').value = x.type || 'Other business'; leadId = x.id; audit = null;
@@ -271,14 +346,14 @@
         };
         row.appendChild(use);
       }
-      var prop = make('button', 'Proposal', 'margin-right:8px'); prop.className = 'export-btn';
+      var prop = make('button', 'Proposal', ''); prop.className = 'export-btn';
       prop.onclick = function () {
         fillProposal(x.name, x.type, x.audit);
         el('proposal').scrollIntoView({ behavior: 'smooth' });
       };
       row.appendChild(prop);
       if (x.email && ['sent', 'replied', 'meeting', 'won'].indexOf(x.status) > -1) {
-        var mail = make('button', 'Send proposal', 'margin-right:8px'); mail.className = 'export-btn';
+        var mail = make('button', 'Send proposal', ''); mail.className = 'export-btn';
         mail.onclick = function () {
           if (el('pname').value.trim() !== x.name) {
             fillProposal(x.name, x.type, x.audit);
@@ -291,7 +366,7 @@
         };
         row.appendChild(mail);
       }
-      var pick = make('select', '', 'padding:5px 8px;border-radius:6px;background:var(--bg2);color:var(--text);border:1px solid rgba(128,160,190,.3)');
+      var pick = make('select');
       Object.keys(STAGES).forEach(function (k) {
         if (k === 'new' && x.status !== 'new') return;
         var o = make('option', STAGES[k]); o.value = k; pick.appendChild(o);
@@ -301,6 +376,7 @@
       row.appendChild(pick);
       list.appendChild(row);
     });
+    if (!leads.length) list.appendChild(make('p', 'No leads yet. Your first one will appear here.', 'opacity:.6;font-size:.82rem;margin:8px 0 0'));
   }
   function load() {
     api({ action: 'list' }).then(function (j) { leads = j.items; render(); }).catch(function (e) { say(e.message); });
