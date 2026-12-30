@@ -5,7 +5,30 @@
   var el = function (id) { return document.getElementById('or-' + id); };
   var input = function (id, ph) { return '<input id="or-' + id + '" class="or-field" placeholder="' + ph + '" aria-label="' + ph + '">'; };
   var area = function (id, rows, ph) { return '<textarea id="or-' + id + '" class="or-field" rows="' + rows + '" placeholder="' + ph + '" aria-label="' + (ph || id) + '"></textarea>'; };
-  var head = function (icon, title, sub) { return '<div class="or-head"><span class="or-icon">' + icon + '</span><div><h3>' + title + '</h3><p>' + sub + '</p></div></div>'; };
+  // Line icons. pathLength="1" lets every stroke draw itself in
+  var ICONS = {
+    pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.400-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+    store: '<path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 9l1.800-5h14.400L21 9a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M9.500 20v-5h5v5"/>',
+    pen: '<path d="M4 20h4L19.500 8.500a2.800 2.800 0 0 0-4-4L4 16v4z"/><path d="M13.500 6.500l4 4"/><path d="M13 20h7"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+    chart: '<path d="M4 4v15a1 1 0 0 0 1 1h15"/><path d="M8 15l3.500-4 3 2.500L20 7"/><circle cx="20" cy="7" r="1.2"/>',
+    spark: '<path d="M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800z"/><path d="M18.500 3v4M16.500 5h4"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7.500l8 6 8-6"/>',
+    send: '<path d="M21 3L10.500 13.500"/><path d="M21 3l-6.500 18-4-7.500L3 9.500z"/>',
+    download: '<path d="M12 4v11"/><path d="M7.500 11l4.500 4.500 4.500-4.500"/><path d="M5 20h14"/>',
+    chat: '<path d="M21 11.500a8.400 8.400 0 0 1-12.400 7.400L3 21l2.100-5.400A8.500 8.500 0 1 1 21 11.500z"/><path d="M8.500 11.500h.01M12.500 11.500h.01M16.500 11.500h.01"/>',
+    save: '<path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/>',
+    success: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
+    error: '<path d="M7 7l10 10M17 7L7 17"/>',
+    info: '<path d="M12 6v7"/><path d="M12 17.500h.01"/>'
+  };
+  var icon = function (name, paint) {
+    return '<svg class="or-svg" viewBox="0 0 24 24" fill="none" stroke="' + (paint || 'currentColor') + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      ICONS[name].replace(/<(path|circle|rect) /g, '<$1 pathLength="1" ') + '</svg>';
+  };
+  // shared gradient for the large card icons (kept off screen, not display:none, or it stops painting)
+  var DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="or-grad" gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="21" y2="21"><stop stop-color="#5eead4"/><stop offset="1" stop-color="#93c5fd"/></linearGradient></defs></svg>';
+  var head = function (name, title, sub) { return '<div class="or-head"><span class="or-icon">' + icon(name, 'url(#or-grad)') + '</span><div><h3>' + title + '</h3><p>' + sub + '</p></div></div>'; };
   var check = function (id, label, on) { return '<label class="or-switch"><input type="checkbox" id="or-' + id + '"' + (on ? ' checked' : '') + '><i></i><span>' + label + '</span></label>'; };
   var stat = function (id, label) { return '<div><b id="or-n-' + id + '">–</b><span>' + label + '</span></div>'; };
 
@@ -60,12 +83,21 @@
     '.or-pill.replied,.or-pill.meeting{color:#fbbf24}.or-pill.won{color:#4ade80}.or-pill.lost,.or-pill.optout{color:#f6607f}.or-pill.new{color:#5eead4}',
     '.or-lead .export-btn{margin:0 8px 6px 0}',
     '.or-lead select{padding:8px 10px;border-radius:10px;background:#0d1e30;color:var(--text);border:1px solid rgba(255,255,255,.14)}',
+    '.or-svg{width:17px;height:17px;flex:none}.or-icon .or-svg{width:22px;height:22px;filter:drop-shadow(0 0 6px rgba(94,234,212,.45))}',
+    '#panel-outreach .export-btn .or-svg{vertical-align:-4px;margin-right:8px;transition:transform .25s}',
+    '#panel-outreach .export-btn:hover .or-svg{transform:translateX(2px) rotate(-6deg)}',
+    '.panel.active .or-svg>*{stroke-dasharray:1 1;animation:orDraw 1.1s ease .15s backwards}',
+    '.or-mark{display:block;width:100%;height:100%;overflow:visible}',
+    '.or-mark .halo{stroke:none;fill:currentColor;opacity:.13;transform-origin:center;animation:orPulse 1.8s ease-in-out infinite}',
+    '.or-mark .ring{stroke-width:1.1;stroke-dasharray:1 1;transform:rotate(-90deg);transform-origin:center;animation:orDraw .6s ease backwards}',
+    '.or-mark .tick{stroke-dasharray:1 1;animation:orDraw .45s ease .45s backwards}',
+    '@keyframes orDraw{from{stroke-dashoffset:1;opacity:0}8%{opacity:1}}',
+    '@keyframes orPulse{50%{transform:scale(1.14);opacity:.06}}',
     '@keyframes orRise{from{opacity:0;transform:translateY(16px)}}',
     '@keyframes orDrift{to{transform:translate(40px,50px) scale(1.15)}}',
     '@keyframes orFloat{50%{transform:translateY(-4px)}}',
     '@keyframes orFlow{to{background-position:-220% 0}}',
     '@keyframes orSheen{0%,55%{left:-60%}100%{left:130%}}',
-    '@keyframes orPop{from{opacity:0;transform:scale(.4)}}',
     '@keyframes orFade{from{opacity:0}}',
     '@media (prefers-reduced-motion:reduce){#panel-outreach *,#panel-outreach *::after,#or-popup,#or-popup *{animation:none!important;transition:none!important}}'
   ].join('');
@@ -73,14 +105,14 @@
 
   root.innerHTML =
     '<div class="section-head"><span class="section-head-title">Outreach</span><div class="section-head-line"></div></div>' +
-    '<div class="or-wrap"><span class="or-glow a"></span><span class="or-glow b"></span>' +
+    DEFS + '<div class="or-wrap"><span class="or-glow a"></span><span class="or-glow b"></span>' +
     '<div class="or-hero"><h2>Outreach Studio</h2><p>Find a business, write the email, attach the proposal, follow up.</p>' +
     '<div class="or-stats">' + stat('all', 'Leads') + stat('sent', 'Sent') + stat('replied', 'Replied') + stat('won', 'Won') + '</div></div>' +
-    '<div class="or-card">' + head('📍', 'From a Google Maps link', 'Paste the link and the form fills itself') +
+    '<div class="or-card">' + head('pin', 'From a Google Maps link', 'Paste the link and the form fills itself') +
     input('link', 'Paste the Google Maps share link') +
-    '<button class="export-btn or-go" id="or-fetch">✨ Generate from link</button>' +
+    '<button class="export-btn or-go" id="or-fetch">' + icon('spark') + 'Generate from link</button>' +
     '<div id="or-source" class="or-note"></div></div>' +
-    '<div class="or-card">' + head('🏪', 'Business details', 'Type them, or check what the link filled') +
+    '<div class="or-card">' + head('store', 'Business details', 'Type them, or check what the link filled') +
     '<div class="or-grid">' + input('name', 'Business name *') +
     '<select id="or-type" class="or-field" aria-label="Business type"><option>Shop</option><option>Restaurant</option><option>Hotel</option><option>School</option><option>Clinic</option><option>Other business</option></select>' +
     input('city', 'City / area') + input('email', 'Email') + input('phone', 'Phone (for WhatsApp)') +
@@ -89,25 +121,25 @@
     area('details', 5, 'Paste details from Google Maps or describe them: what they sell, what is special') +
     input('focus', 'Anything the AI should focus on (optional)') +
     check('auto', 'Send automatically if the draft passes the checks') +
-    '<button class="export-btn or-go" id="or-make">✉️ Create email</button> <button class="export-btn" id="or-save">Save lead</button>' +
+    '<button class="export-btn or-go" id="or-make">' + icon('mail') + 'Create email</button> <button class="export-btn" id="or-save">' + icon('save') + 'Save lead</button>' +
     '<div id="or-audit" class="or-note"></div>' +
     '<div id="or-msg" class="or-note"></div>' +
     '<div id="or-review" hidden><div style="height:1px;margin:18px 0;background:linear-gradient(90deg,transparent,rgba(94,234,212,.5),transparent)"></div>' +
-    head('📝', 'Review and send', 'Edit anything before it goes') + input('subject', 'Subject') + area('body', 12, '') +
+    head('pen', 'Review and send', 'Edit anything before it goes') + input('subject', 'Subject') + area('body', 12, '') +
     '<p style="opacity:.7;margin:0 0 12px;font-size:.78rem">Your name, website, phone and an opt-out line are added below the message.</p>' +
     check('attach', 'Attach the proposal PDF (set timeline and price below)', true) +
-    '<button class="export-btn or-go" id="or-send">🚀 Confirm and send</button>' +
+    '<button class="export-btn or-go" id="or-send">' + icon('send') + 'Confirm and send</button>' +
     '<div id="or-sendmsg" class="or-note"></div>' +
     '<p style="margin:18px 0 8px"><strong>WhatsApp message</strong></p>' + area('watext', 5, '') +
-    '<button class="export-btn" id="or-wa">💬 Open in WhatsApp</button></div></div>' +
-    '<div class="or-card" id="or-proposal">' + head('📄', 'Proposal PDF', 'The same file that gets attached') +
+    '<button class="export-btn" id="or-wa">' + icon('chat') + 'Open in WhatsApp</button></div></div>' +
+    '<div class="or-card" id="or-proposal">' + head('file', 'Proposal PDF', 'The same file that gets attached') +
     input('pname', 'Prepared for (business name) *') + area('pfeatures', 6, 'Features, one per line') +
     '<div class="or-grid">' + input('ptime', 'Timeline, e.g. 2 to 3 weeks') + input('pprice', 'Price, e.g. ₹ amount') + '</div>' +
-    '<button class="export-btn or-go" id="or-pmake">⬇️ Create proposal</button></div>' +
-    '<div class="or-card">' + head('📊', 'Lead tracker', 'Everyone you saved or wrote to') + '<div id="or-list"></div></div></div>';
+    '<button class="export-btn or-go" id="or-pmake">' + icon('download') + 'Create proposal</button></div>' +
+    '<div class="or-card">' + head('chart', 'Lead tracker', 'Everyone you saved or wrote to') + '<div id="or-list"></div></div></div>';
 
   // ── Pop-up: loading, success, error or notice ──
-  var LOOK = { success: ['✓', '#14b8a6'], error: ['✕', '#f6607f'], info: ['!', '#fbbf24'] };
+  var LOOK = { success: '#2dd4bf', error: '#f6607f', info: '#fbbf24' };
   var style = document.createElement('style');
   style.textContent = '@keyframes orSpin{to{transform:rotate(360deg)}}@keyframes orIn{from{opacity:0;transform:translateY(12px) scale(.96)}}';
   document.head.appendChild(style);
@@ -125,8 +157,13 @@
     var card = node('div', 'width:100%;max-width:340px;padding:28px 22px;text-align:center;border-radius:18px;background:linear-gradient(160deg,#10253c,#0b1624);border:1px solid rgba(94,234,212,.25);box-shadow:0 24px 60px rgba(0,0,0,.5);color:#e7edf5;animation:orIn .22s ease-out');
     card.setAttribute('role', kind === 'loading' ? 'status' : 'alertdialog');
     var look = LOOK[kind];
-    card.appendChild(look
-      ? node('div', 'animation:orPop .4s cubic-bezier(.3,1.6,.5,1) .08s backwards;width:58px;height:58px;margin:0 auto 16px;border-radius:50%;line-height:54px;font-size:28px;font-weight:700;border:2px solid ' + look[1] + ';color:' + look[1], look[0])
+    var mark = look && node('div', 'width:72px;height:72px;margin:0 auto 14px;color:' + look);
+    // fixed markup from the icon set above, never outside text
+    if (mark) mark.innerHTML = '<svg class="or-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle class="halo" cx="12" cy="12" r="11"/><circle class="ring" cx="12" cy="12" r="9.6" pathLength="1"/>' +
+      '<g transform="translate(5.4 5.4) scale(.55)" stroke-width="2.6">' + ICONS[kind].replace(/<path /g, '<path class="tick" pathLength="1" ') + '</g></svg>';
+    card.appendChild(mark
+      ? mark
       : node('div', 'width:54px;height:54px;margin:0 auto 18px;border-radius:50%;border:3px solid rgba(94,234,212,.2);border-top-color:#5eead4;animation:orSpin .8s linear infinite'));
     card.appendChild(node('div', 'font:600 20px/1.3 Playfair Display,Georgia,serif', title));
     if (text) card.appendChild(node('div', 'margin-top:8px;font-size:14px;line-height:1.5;color:#a9bdd0;overflow-wrap:anywhere', text));
