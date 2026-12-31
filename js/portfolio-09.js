@@ -1355,7 +1355,7 @@
           })
           .then(function(r){ return r.json(); })
           .then(function(d){
-            if (d.success) botSay("✅ Message delivered to Sahnawaz!\n\nA confirmation has been sent to **" + qmEmail + "** — please check your inbox (and spam, just in case).\n\nHe'll reply to you within **24 hours**. Talk soon, " + qmName + "! 🚀");
+            if (d.success) botSay("✅ Message delivered to Sahnawaz!" + (d.confirmed === false ? "" : "\n\nA confirmation has been sent to **" + qmEmail + "** — please check your inbox (and spam, just in case).") + "\n\nHe'll reply to you within **24 hours**. Talk soon, " + qmName + "! 🚀");
             else botSay(d.error ? "⚠️ " + d.error : "⚠️ Something went wrong. Please email directly: shzthedigitalalchemist@gmail.com");
           })
           .catch(function(){ botSay("⚠️ Network error. Please try: shzthedigitalalchemist@gmail.com"); });

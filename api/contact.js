@@ -446,7 +446,7 @@ module.exports = async function handler(req, res) {
       console.error('Message log error (non-fatal):', logErr && logErr.message);
     }
 
-    return res.status(200).json({ success: true });
+    return res.status(200).json({ success: true, confirmed: confirm });
 
   } catch (error) {
     console.error('Gmail error:', error);
