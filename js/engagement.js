@@ -401,8 +401,57 @@
     } catch(e) {}
   }
 
+  /* reviews need a Google sign-in: guests have a saved record too, so check the type */
+  function googleVisitor() {
+    var v = getVisitor();
+    return v && v.type === 'google' ? v : null;
+  }
+
+  function askReviewLogin() {
+    var box = document.getElementById('rvGate');
+    if (!box) {
+      var css = document.createElement('style');
+      css.textContent = '#rvGate{position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(3,8,15,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}' +
+        '#rvGate.open{display:flex}' +
+        '#rvGate .g-card{width:100%;max-width:340px;text-align:center;padding:30px 24px 20px;border-radius:22px;border:1px solid rgba(255,255,255,.14);background:linear-gradient(160deg,rgba(24,44,66,.96),rgba(9,19,31,.97));box-shadow:0 30px 80px rgba(0,0,0,.6);animation:rvGateIn .35s cubic-bezier(.34,1.4,.64,1)}' +
+        '#rvGate h3{margin:14px 0 8px;font-size:1.15rem;color:#fff}' +
+        '#rvGate p{margin:0 0 20px;font-size:.86rem;line-height:1.55;color:#9fc4d6}' +
+        '#rvGate button{display:block;width:100%;border:0;cursor:pointer;font:inherit}' +
+        '#rvGate .g-go{padding:12px;border-radius:40px;font-weight:700;color:#04121a;background:linear-gradient(135deg,#5eead4,#22d3ee)}' +
+        '#rvGate .g-no{margin-top:8px;padding:9px;background:none;color:#7ea4b8;font-size:.82rem}' +
+        '@keyframes rvGateIn{from{opacity:0;transform:translateY(16px) scale(.95)}}' +
+        '@media (prefers-reduced-motion:reduce){#rvGate .g-card{animation:none}}';
+      document.head.appendChild(css);
+      box = document.createElement('div');
+      box.id = 'rvGate';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      box.setAttribute('aria-labelledby', 'rvGateTitle');
+      box.innerHTML = '<div class="g-card">' +
+        '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.600 5.500 5.900.8-4.300 4.200 1 6-5.200-2.900-5.200 2.900 1-6-4.300-4.200 5.900-.8z"/></svg>' +
+        '<h3 id="rvGateTitle">Please sign in first</h3>' +
+        '<p>Thank you for wanting to share your experience. A quick Google sign-in keeps reviews genuine, one per person.</p>' +
+        '<button type="button" class="g-go">Continue with Google</button>' +
+        '<button type="button" class="g-no">Maybe later</button></div>';
+      document.body.appendChild(box);
+      var close = function () { box.classList.remove('open'); };
+      box.addEventListener('click', function (e) { if (e.target === box) close(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+      box.querySelector('.g-no').onclick = function () { window._reviewAfterLogin = false; close(); };
+      box.querySelector('.g-go').onclick = function () {
+        close();
+        window._reviewAfterLogin = Date.now();
+        if (window.openLoginModal) window.openLoginModal();
+        var google = document.getElementById('customGoogleBtn');
+        if (google) google.click();
+      };
+    }
+    box.classList.add('open');
+    box.querySelector('.g-go').focus();
+  }
+
   function openReviewModal() {
-    if (!getVisitor()) { if(window.openLoginModal) window.openLoginModal(); return; }
+    if (!googleVisitor()) { askReviewLogin(); return; }
     document.getElementById('reviewModal').classList.add('open');
     document.getElementById('rmError').style.display = 'none';
     document.getElementById('rmSuccess').style.display = 'none';
@@ -418,8 +467,9 @@
   }
 
   function submitReview(stars) {
-    var visitor = getVisitor();
-    if (!visitor) { openReviewModal(); return; }
+    var visitor = googleVisitor();
+    var user = window._firebaseAuth && window._firebaseAuth.currentUser;
+    if (!visitor || !user || user.isAnonymous) { closeReviewModal(); askReviewLogin(); return; }
     if (!stars) { showRmMsg('error','Please tap a star rating first ⭐'); return; }
     var text = (document.getElementById('rmText').value||'').trim();
     if (text.length < 10) { showRmMsg('error','Please write at least 10 characters 📝'); return; }
@@ -428,7 +478,9 @@
     var btn = document.getElementById('rmSubmit');
     btn.disabled = true; btn.textContent = 'Submitting…';
 
-    db.collection('reviews').where('uid','==',visitor.uid).get()
+    /* a fresh token, so the database sees the Google account just linked */
+    user.getIdToken(true)
+      .then(function(){ return db.collection('reviews').where('uid','==',user.uid).get(); })
       .then(function(snap){
         if (!snap.empty) {
           showRmMsg('error','You already submitted a review — thank you! 🙏');
@@ -439,8 +491,10 @@
         return db.collection('chatHistory').doc(visitor.uid)
           .collection('messages').limit(1).get()
           .then(function(chatSnap) {
-            return db.collection('reviews').add({
-              uid:       visitor.uid,
+            /* the document is named after the account: one review each */
+            var mine = db.collection('reviews').doc(user.uid);
+            return mine.set({
+              uid:       user.uid,
               name:      visitor.fullName || visitor.firstName,
               firstName: visitor.firstName,
               avatar:    visitor.avatar || '',
@@ -448,7 +502,7 @@
               text:      text,
               verified:  !chatSnap.empty,
               createdAt: firebase.firestore.FieldValue.serverTimestamp()
-            });
+            }).then(function(){ return mine; });
           });
       })
       .then(function(ref){
@@ -484,12 +538,11 @@
   }
 
   function updateReviewUI() {
-    var visitor = getVisitor();
     var btn  = document.getElementById('rvWriteBtn');
     var hint = document.getElementById('rvLoginHint');
-    if (btn)  btn.style.display  = visitor ? 'inline-flex' : 'none';
-    /* Also update login hint visibility */
-    if (hint) hint.style.display = visitor ? 'none' : 'block';
+    /* everyone sees the button; guests get the sign-in pop-up when they tap it */
+    if (btn)  btn.style.display  = 'inline-flex';
+    if (hint) hint.style.display = googleVisitor() ? 'none' : 'block';
   }
 
   function starsHTML(n) {

@@ -8,6 +8,10 @@ service cloud.firestore {
         && request.auth.token.email == 'balveerdj@gmail.com'
         && request.auth.token.email_verified == true;
     }
+    // guests are signed in anonymously, so reviews ask for a linked Google account
+    function hasGoogle() {
+      return request.auth != null && 'google.com' in request.auth.token.firebase.identities;
+    }
     function signedIn()  { return request.auth != null; }
     function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
     function newData()   { return request.resource.data; }
@@ -35,8 +39,13 @@ service cloud.firestore {
 
     match /reviews/{doc} {
       allow read: if true;
-      allow create: if signedIn()
+      // one review per Google account: the document is named after it
+      allow create: if hasGoogle()
+        && doc == request.auth.uid
         && newData().uid == request.auth.uid
+        && (newData().get('verified', false) == false
+          || (newData().verified == true
+            && exists(/databases/$(database)/documents/chatHistory/$(request.auth.uid))))
         && newData().stars is int
         && newData().stars >= 1 && newData().stars <= 5
         && shortText('text', 2000)

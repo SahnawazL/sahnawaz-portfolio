@@ -30,6 +30,9 @@ const guest = env.authenticatedContext('g1', {}).firestore();
 const other = env.authenticatedContext('g2', {}).firestore();
 const owner = env.authenticatedContext('a1', { email: ownerEmail, email_verified: true }).firestore();
 const nobody = env.unauthenticatedContext().firestore();
+const google = uid => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'google.com', identities: { 'google.com': [uid] } } }).firestore();
+const member = google('u1');
+const member2 = google('u2');
 const pic = 'https://lh3.googleusercontent.com/a/ACg8ocK-abc_123=s96-c';
 const bad = 'x" onerror="alert(1)';
 
@@ -41,10 +44,10 @@ const yes = (name, p) => check(name, () => assertSucceeds(p()));
 const no = (name, p) => check(name, () => assertFails(p()));
 
 // What the website does
-const review = { uid: 'g1', name: 'A', firstName: 'A', avatar: pic, stars: 5, text: 'Great work here', verified: false, createdAt: FV.serverTimestamp() };
-await yes('add a review', () => guest.collection('reviews').add(review));
+const review = { uid: 'u1', name: 'A', firstName: 'A', avatar: pic, stars: 5, text: 'Great work here', verified: false, createdAt: FV.serverTimestamp() };
+await yes('add a review', () => member.doc('reviews/u1').set(review));
 await yes('anyone reads reviews', () => nobody.collection('reviews').orderBy('createdAt', 'desc').limit(20).get());
-await yes('find own review', () => guest.collection('reviews').where('uid', '==', 'g1').limit(1).get());
+await yes('find own review', () => member.collection('reviews').where('uid', '==', 'u1').limit(1).get());
 const like = (db, count, likedBy) => db.doc('projectLikes/mpj_a').set({ count, likedBy, name: 'A', updatedAt: FV.serverTimestamp() }, { merge: true });
 await yes('first like', () => like(guest, 1, ['g1']));
 await yes('second person likes', () => like(other, 2, ['g1', 'g2']));
@@ -69,9 +72,15 @@ for (const name of ['reviews', 'resumeDownloads', 'projectLikes', 'callbacks', '
 await yes('owner reads a chat', () => owner.collection('chatHistory/g1/messages').get());
 
 // What must be blocked
-await no('bad review picture', () => other.collection('reviews').add({ ...review, uid: 'g2', avatar: bad }));
+await no('guest review', () => guest.doc('reviews/g1').set({ ...review, uid: 'g1' }));
+await no('second review', () => member.collection('reviews').add(review));
+await no('rewrite own review', () => member.doc('reviews/u1').set({ ...review, stars: 1 }));
+await no('verified without chatting', () => member2.doc('reviews/u2').set({ ...review, uid: 'u2', verified: true }));
+await no('bad review picture', () => member2.doc('reviews/u2').set({ ...review, uid: 'u2', avatar: bad }));
+await env.withSecurityRulesDisabled(ctx => ctx.firestore().doc('chatHistory/u2').set({ uid: 'u2' }));
+await yes('verified after chatting', () => member2.doc('reviews/u2').set({ ...review, uid: 'u2', verified: true }));
 await no('bad resume picture', () => guest.collection('resumeDownloads').add({ uid: 'g1', picture: bad }));
-await no('review in another name', () => other.collection('reviews').add(review));
+await no('review in another name', () => google('u3').doc('reviews/u3').set(review));
 await no('direct inbox write', () => nobody.collection('messages').add({ message: 'spam' }));
 await no('guest reads inbox', () => guest.collection('messages').get());
 await no('guest reads callbacks', () => guest.collection('callbacks').get());

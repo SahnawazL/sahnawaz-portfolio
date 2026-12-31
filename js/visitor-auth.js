@@ -390,6 +390,13 @@ function onSignInSuccess(firebaseUser, showBanner) {
   saveVisitor(visitor); closeLoginModal();
   applyVisitorSession(visitor, showBanner !== false);
   recordVisitorProfile(visitor);
+  var hint = document.getElementById('rvLoginHint');
+  if (hint) hint.style.display = 'none';
+  /* signed in from the review pop-up: carry on to the review form */
+  if (window._reviewAfterLogin && Date.now() - window._reviewAfterLogin < 120000 && window.openReviewModal) {
+    window._reviewAfterLogin = false;
+    window.openReviewModal();
+  }
 }
 
 /* ══════════════════════════════════════════════════════════
