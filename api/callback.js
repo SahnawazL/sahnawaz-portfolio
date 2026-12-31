@@ -3,6 +3,8 @@
 // Env vars: GMAIL_USER, GMAIL_PASS
 
 const nodemailer = require('nodemailer');
+const guard = require('../lib/guard');
+const { esc } = require('../lib/project-brief');
 const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue }      = require('firebase-admin/firestore');
 
@@ -501,9 +503,16 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'POST')
     return res.status(405).json({ success: false, error: 'Method not allowed' });
 
-  const { name, phone, email, purpose, time } = req.body || {};
+  const body = req.body || {};
+  const name = guard.line(body.name, 80), phone = guard.line(body.phone, 20), email = guard.line(body.email, 200);
+  const purpose = guard.line(body.purpose, 500), time = guard.line(body.time, 120);
   if (!name || !phone || !email || !purpose || !time)
-    return res.status(400).json({ success: false, error: 'Missing required fields' });
+    return res.status(400).json({ success: false, error: 'Please fill in every field, and keep each one short.' });
+  if (!guard.isEmail(email) || !/^\+?[0-9 ()-]{7,20}$/.test(phone))
+    return res.status(400).json({ success: false, error: 'Please check the phone number and email address.' });
+  if (!(await guard.under(getDB, 'callback|' + guard.clientIp(req), 5, guard.HOUR)))
+    return res.status(429).json({ success: false, error: 'Too many requests. Please try again in an hour.' });
+  const confirm = await guard.mayConfirm(getDB, email);
 
   const transporter = createTransporter();
 
@@ -511,20 +520,20 @@ module.exports = async function handler(req, res) {
     from: `"Sahnawaz Ahmed Laskar" <${process.env.GMAIL_USER}>`,
     to: email,
     replyTo: process.env.GMAIL_USER,
-    subject: `✅ Callback Confirmed — Sahnawaz will reach out at ${time}`,
-    html: visitorEmail({ name, phone, purpose, time }),
+    subject: `✅ Callback Confirmed — Sahnawaz will reach out at ${guard.noLinks(time)}`,
+    html: visitorEmail({ name: esc(guard.noLinks(name)), phone: esc(phone), purpose: esc(guard.noLinks(purpose)), time: esc(guard.noLinks(time)) }),
   };
 
   const mailToSahnawaz = {
     from: `"Portfolio Assistant" <${process.env.GMAIL_USER}>`,
     to: process.env.GMAIL_USER,
     subject: `📅 Callback — ${name} · ${time}`,
-    html: sahnawazEmail({ name, phone, email, purpose, time }),
+    html: sahnawazEmail({ name: esc(name), phone: esc(phone), email: esc(email), purpose: esc(purpose), time: esc(time) }),
   };
 
   try {
     const [r1, r2] = await Promise.all([
-      transporter.sendMail(mailToVisitor),
+      confirm ? transporter.sendMail(mailToVisitor) : Promise.resolve({}),
       transporter.sendMail(mailToSahnawaz),
     ]);
 
@@ -554,6 +563,6 @@ module.exports = async function handler(req, res) {
     });
   } catch (err) {
     console.error('Callback email error:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'Failed to send. Please try again.' });
   }
 };

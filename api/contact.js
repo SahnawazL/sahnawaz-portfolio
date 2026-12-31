@@ -5,6 +5,7 @@ const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue }      = require('firebase-admin/firestore');
 const projectBrief = require('../lib/project-brief');
 const outreach = require('../lib/outreach');
+const guard = require('../lib/guard');
 
 // ── AI project brief (sent from the chat assistant) ─────────────────────────
 // Spam guard: a few briefs per visitor per hour (per warm instance), and
@@ -196,15 +197,23 @@ module.exports = async function handler(req, res) {
   if (req.body && req.body.mode === 'brief') return sendBrief(req, res);
   if (req.body && req.body.mode === 'outreach') return outreach(req, res, getDB);
 
-  const { name, email, message } = req.body;
+  const body = req.body || {};
+  const name = guard.line(body.name, 80), email = guard.line(body.email, 200);
+  const message = typeof body.message === 'string' ? body.message.trim() : '';
 
   if (!name || !email || !message) {
-    return res.status(400).json({ error: 'All fields are required' });
+    return res.status(400).json({ error: 'All fields are required (name up to 80 characters).' });
   }
-
-  if (!email.includes('@')) {
+  if (message.length > 5000) {
+    return res.status(400).json({ error: 'Please keep the message under 5000 characters.' });
+  }
+  if (!guard.isEmail(email)) {
     return res.status(400).json({ error: 'Invalid email address' });
   }
+  if (!(await guard.under(getDB, 'contact|' + guard.clientIp(req), 5, guard.HOUR))) {
+    return res.status(429).json({ error: 'Too many messages. Please try again in an hour.' });
+  }
+  const confirm = await guard.mayConfirm(getDB, email);
 
   const transporter = nodemailer.createTransport({
     service: 'gmail',
@@ -218,12 +227,13 @@ module.exports = async function handler(req, res) {
     timeZone: 'Asia/Kolkata', dateStyle: 'long', timeStyle: 'short',
   });
   const refId = 'MSG-' + Date.now().toString(36).toUpperCase().slice(-6);
-  const msgPreview = message.length > 120 ? message.slice(0, 120) + '…' : message;
+  const clean = guard.noLinks(message);
+  const msgPreview = clean.length > 120 ? clean.slice(0, 120) + '…' : clean;
 
   /* everything the visitor typed is escaped: this email goes to whatever
      address was entered, so it must never carry someone else's HTML */
-  const safeName = projectBrief.esc(name), safeEmail = projectBrief.esc(email);
-  const safeMessage = projectBrief.esc(message).replace(/\n/g, '<br>'), safePreview = projectBrief.esc(msgPreview);
+  const safeName = projectBrief.esc(guard.noLinks(name)), safeEmail = projectBrief.esc(email);
+  const safePreview = projectBrief.esc(msgPreview);
   const chatCtx = cleanChat(req.body);
   const chatAi = await summarizeChat(chatCtx, message);
   const visitorHtml = `<!DOCTYPE html>
@@ -407,7 +417,7 @@ module.exports = async function handler(req, res) {
           '</div>',
       }),
       // ── New confirmation → Visitor ──
-      transporter.sendMail({
+      confirm && transporter.sendMail({
         from: '"Sahnawaz Ahmed Laskar" <' + process.env.GMAIL_USER + '>',
         to: email,
         replyTo: process.env.GMAIL_USER,

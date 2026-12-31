@@ -5063,8 +5063,8 @@ function ctSendMail() {
       document.getElementById('email').value   = '';
       document.getElementById('message').value = '';
     } else {
-      if (window.showToast) showToast('\u274c Could not send. Try WhatsApp!', 'error');
-      else alert('Could not send. Try WhatsApp instead!');
+      if (window.showToast) showToast('\u274c ' + (data.error || 'Could not send. Try WhatsApp!'), 'error');
+      else alert(data.error || 'Could not send. Try WhatsApp instead!');
     }
   })
   .catch(function() {

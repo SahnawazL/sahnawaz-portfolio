@@ -3,6 +3,7 @@
 
 const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue }      = require('firebase-admin/firestore');
+const guard = require('../lib/guard');
 
 /* ── Init Firebase Admin once (survives warm restarts) ── */
 function getDB() {
@@ -28,6 +29,12 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  /* A real visitor sends a handful of these. Past that, ignore them quietly
+     so a script can't fill the database. */
+  if (!guard.underLocal('visit|' + guard.clientIp(req), 30, 10 * 60000) || !guard.underLocal('visit-all', 300, 10 * 60000)) {
+    return res.status(200).json({ logged: false });
+  }
+
   /* The guided tour's one anonymous record per run. Kept apart from page views,
      and everything is checked, because anyone can post to this endpoint. */
   if ((req.body || {}).event === 'tour') {
@@ -47,7 +54,9 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({ logged: true });
   }
 
-  const { page, device, referrer, section, event } = req.body;
+  const b = req.body || {};
+  const event = guard.line(b.event, 30), page = guard.line(b.page, 200), section = guard.line(b.section, 60);
+  const device = guard.line(b.device, 20), referrer = guard.line(String(b.referrer || '').slice(0, 300), 300);
 
   const country = req.headers['x-vercel-ip-country']        || 'unknown';
   const region  = req.headers['x-vercel-ip-country-region'] || 'unknown';

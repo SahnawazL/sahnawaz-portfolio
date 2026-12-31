@@ -1356,7 +1356,7 @@
           .then(function(r){ return r.json(); })
           .then(function(d){
             if (d.success) botSay("✅ Message delivered to Sahnawaz!\n\nA confirmation has been sent to **" + qmEmail + "** — please check your inbox (and spam, just in case).\n\nHe'll reply to you within **24 hours**. Talk soon, " + qmName + "! 🚀");
-            else botSay("⚠️ Something went wrong. Please email directly: shzthedigitalalchemist@gmail.com");
+            else botSay(d.error ? "⚠️ " + d.error : "⚠️ Something went wrong. Please email directly: shzthedigitalalchemist@gmail.com");
           })
           .catch(function(){ botSay("⚠️ Network error. Please try: shzthedigitalalchemist@gmail.com"); });
           return true;
@@ -1460,7 +1460,7 @@
               } else if (d.success) {
                 botSay("✅ Callback request sent to Sahnawaz!\n\nHe'll reach out at " + cbPhone4 + " around " + cbTime4 + ".\n\n⚠️ Confirmation email couldn't be delivered to " + cbEmail4 + " — but your request is safely logged. Talk soon, " + cbName4 + "! 🙌");
               } else {
-                botSay("⚠️ Something went wrong. Please email Sahnawaz directly: shzthedigitalalchemist@gmail.com");
+                botSay(d.error ? "⚠️ " + d.error : "⚠️ Something went wrong. Please email Sahnawaz directly: shzthedigitalalchemist@gmail.com");
               }
             })
             .catch(function(){ botSay("⚠️ Network error. Please email: shzthedigitalalchemist@gmail.com"); });
@@ -1506,7 +1506,7 @@
             } else if (d.success) {
               botSay("✅ Callback request sent to Sahnawaz!\n\nHe'll reach out at " + cbPhone + " around " + cbTime + ".\n\n⚠️ Confirmation email couldn't be delivered to " + cbEmail + " — but your request is safely logged. Talk soon, " + cbName + "! 🙌");
             } else {
-              botSay("⚠️ Something went wrong. Please email Sahnawaz directly: shzthedigitalalchemist@gmail.com");
+              botSay(d.error ? "⚠️ " + d.error : "⚠️ Something went wrong. Please email Sahnawaz directly: shzthedigitalalchemist@gmail.com");
             }
           })
           .catch(function(){ botSay("⚠️ Network error. Please email: shzthedigitalalchemist@gmail.com"); });
