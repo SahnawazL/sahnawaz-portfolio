@@ -6,6 +6,7 @@ const { getFirestore, FieldValue }      = require('firebase-admin/firestore');
 const projectBrief = require('../lib/project-brief');
 const outreach = require('../lib/outreach');
 const guard = require('../lib/guard');
+const adminGuard = require('../lib/admin-guard');
 
 // ── AI project brief (sent from the chat assistant) ─────────────────────────
 // Spam guard: a few briefs per visitor per hour (per warm instance), and
@@ -187,7 +188,7 @@ function getDB() {
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') {
@@ -196,6 +197,7 @@ module.exports = async function handler(req, res) {
 
   if (req.body && req.body.mode === 'brief') return sendBrief(req, res);
   if (req.body && req.body.mode === 'outreach') return outreach(req, res, getDB);
+  if (req.body && req.body.mode === 'login') return adminGuard(req, res, getDB);
 
   const body = req.body || {};
   const name = guard.line(body.name, 80), email = guard.line(body.email, 200);

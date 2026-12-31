@@ -38,12 +38,19 @@ function truncateToLimit(text, limit) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const guard = require('../lib/guard');
+
 const handler = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+  const ip = guard.clientIp(req);
+  if (!guard.underLocal('speak|' + ip, 15, 60000) || !guard.underLocal('speak-day|' + ip, 200, guard.DAY)) {
+    return res.status(429).json({ error: 'Too many audio requests. Please try again later.' });
+  }
 
   if (isSpeaking) {
     return res.status(429).json({ error: 'Already generating audio — try again in a moment.' });

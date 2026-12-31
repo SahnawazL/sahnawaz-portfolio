@@ -74,6 +74,7 @@ function getYojanaSahayLiveStats() {
 const { buildKnowledge, placeholdersIn } = require('../lib/site-knowledge');
 const projectBrief = require('../lib/project-brief');
 const jobFit = require('../lib/job-fit');
+const guard = require('../lib/guard');
 const caseAsk = require('../lib/case-ask');
 const PRICING = require('../js/pricing.js');
 const { geminiText, geminiKeys } = require('../lib/gemini');
@@ -100,6 +101,11 @@ const handler = async (req, res) => {
 
   // Private terminal commands — tiny lookup, no AI call, so no concurrency slot
   if (req.body && req.body.source === 'terminal') return handleTerminal(req, res);
+
+  const ip = guard.clientIp(req);
+  if (!guard.underLocal('chat|' + ip, 25, 60000) || !guard.underLocal('chat-day|' + ip, 300, guard.DAY)) {
+    return res.status(429).json({ reply: "That's a lot of messages in a short time. Please wait a little and try again." });
+  }
 
   if (inFlight >= MAX_IN_FLIGHT) {
     res.setHeader('Retry-After', '2');

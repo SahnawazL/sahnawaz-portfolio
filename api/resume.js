@@ -15,6 +15,8 @@
 const path       = require('path');
 const fs         = require('fs');
 const nodemailer = require('nodemailer');
+const guard = require('../lib/guard');
+const { esc } = require('../lib/project-brief');
 
 const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getAuth }                       = require('firebase-admin/auth');
@@ -839,15 +841,15 @@ async function handleGet(req, res) {
    Body: { name: string, email: string, phone?: string, source?: string }
 ═══════════════════════════════════════════════════════════ */
 async function handlePost(req, res) {
-  const { name, email, phone, source, role } = req.body || {};
+  const { phone, source, role } = req.body || {};
+  const name = guard.line((req.body || {}).name, 80), email = guard.line((req.body || {}).email, 200);
 
   /* 1. Basic validation — unchanged, so the chatbot's existing
         { name, email } calls keep working exactly as before. */
   if (!name || !email) {
     return res.status(400).json({ success: false, error: 'Name and email are required.' });
   }
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) {
+  if (!guard.isEmail(email)) {
     return res.status(400).json({ success: false, error: 'Invalid email address.' });
   }
   /* phone is optional everywhere; only validate shape if provided */
@@ -858,11 +860,16 @@ async function handlePost(req, res) {
   /* source distinguishes where the request came from in Firestore/notification
      emails. Defaults to 'chatbot' so existing chat-assistant calls (which never
      send `source`) are logged exactly the way they were before this change. */
-  const requestSource = typeof source === 'string' && source.trim() ? source.trim() : 'chatbot';
+  const requestSource = source === 'bio-cta' ? 'bio-cta' : 'chatbot';
   /* role is optional and visitor-supplied via tappable chips (not free text),
      so only accept the known set — anything else is silently dropped. */
   const KNOWN_ROLES = ['developer', 'recruiter', 'client', 'browsing'];
   const cleanRole = typeof role === 'string' && KNOWN_ROLES.includes(role.trim()) ? role.trim() : null;
+
+  const db = () => getAdmin().db;
+  if (!(await guard.under(db, 'resume|' + guard.clientIp(req), 5, guard.HOUR)) || !(await guard.mayConfirm(db, email))) {
+    return res.status(429).json({ success: false, error: 'Too many résumé requests. Please try again later.' });
+  }
 
   /* 2. Load PDF from disk */
   const pdfPath = path.join(process.cwd(), 'resume.pdf');
@@ -890,7 +897,7 @@ async function handlePost(req, res) {
       to:      email,
       replyTo: process.env.GMAIL_USER,
       subject: `Your Requested Resume & Professional Profile — Sahnawaz Ahmed Laskar [Ref: ${refId}]`,
-      html: visitorResumeEmail({ name, refId, now, requestSource }),
+      html: visitorResumeEmail({ name: esc(guard.noLinks(name)), refId, now, requestSource }),
       attachments: [{
         filename:    'Sahnawaz_Resume.pdf',
         content:     pdfBuffer,
@@ -907,7 +914,7 @@ async function handlePost(req, res) {
       from:    `"Portfolio Bot" <${process.env.GMAIL_USER}>`,
       to:      process.env.GMAIL_USER,   // notify himself
       subject: `📄 Resume requested by ${name}`,
-      html: adminResumeEmail({ name, email, phone: cleanPhone, role: cleanRole, refId, now, requestSource }),
+      html: adminResumeEmail({ name: esc(name), email: esc(email), phone: cleanPhone, role: cleanRole, refId, now, requestSource }),
     });
 
   } catch (err) {
