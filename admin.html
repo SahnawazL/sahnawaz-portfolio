@@ -2227,8 +2227,9 @@
   }
 
   function avatarImg(src, name, cls) {
-    if (src) {
-      return '<img class="' + cls + '" src="' + src + '" alt="" onerror="this.style.display=\'none\';this.nextSibling.style.display=\'flex\'">' +
+    /* src is stored by visitors: web links only, and escaped */
+    if (/^https:\/\//i.test(src || '')) {
+      return '<img class="' + cls + '" src="' + sanitize(src) + '" alt="" onerror="this.style.display=\'none\';this.nextSibling.style.display=\'flex\'">' +
              '<div class="' + cls + '-fallback" style="display:none">' + sanitize((name || '?')[0].toUpperCase()) + '</div>';
     }
     return '<div class="' + cls + '-fallback">' + sanitize((name || '?')[0].toUpperCase()) + '</div>';
