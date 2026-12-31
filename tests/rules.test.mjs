@@ -5,6 +5,11 @@ import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
 
 const rules = readFileSync('firestore.rules', 'utf8');
+// publishing the placeholder would lock the owner out, so stop here
+if (rules.includes('OWNER_EMAIL_HERE')) {
+  console.error('::error::Replace OWNER_EMAIL_HERE in firestore.rules with the owner address. Nothing was published.');
+  process.exit(1);
+}
 // the owner is whoever the rules name, so no address is repeated here
 const ownerEmail = rules.match(/token\.email\s*==\s*'([^']+)'/)[1];
 

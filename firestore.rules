@@ -1,0 +1,127 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email == 'OWNER_EMAIL_HERE'
+        && request.auth.token.email_verified == true;
+    }
+    function signedIn()  { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function newData()   { return request.resource.data; }
+
+    function safeUrl(u) {
+      return u == ''
+        || (u is string && u.size() < 600
+            && u.matches('^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$'));
+    }
+
+    function shortText(field, max) {
+      return !(field in newData())
+        || (newData()[field] is string && newData()[field].size() <= max);
+    }
+
+    match /shipEvents/{eventId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /languageSnapshots/{day} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /reviews/{doc} {
+      allow read: if true;
+      allow create: if signedIn()
+        && newData().uid == request.auth.uid
+        && newData().stars is int
+        && newData().stars >= 1 && newData().stars <= 5
+        && shortText('text', 2000)
+        && shortText('name', 100)
+        && shortText('firstName', 60)
+        && safeUrl(newData().get('avatar', ''));
+      allow update, delete: if isOwner();
+    }
+
+    match /projectLikes/{projectId} {
+      allow read: if true;
+
+      allow create: if signedIn()
+        && newData().likedBy == [request.auth.uid]
+        && newData().count == 1
+        && shortText('name', 120);
+
+      allow update: if isOwner() || (signedIn()
+        && newData().diff(resource.data).affectedKeys()
+             .hasOnly(['likedBy', 'count', 'name', 'updatedAt'])
+        && newData().get('name', '') == resource.data.get('name', newData().get('name', ''))
+        && newData().likedBy.toSet().difference(resource.data.get('likedBy', []).toSet())
+             .union(resource.data.get('likedBy', []).toSet().difference(newData().likedBy.toSet()))
+             .hasOnly([request.auth.uid])
+        && newData().count is int
+        && newData().count >= 0
+        && newData().count - resource.data.get('count', 0) <= 1
+        && resource.data.get('count', 0) - newData().count <= 1);
+
+      allow delete: if isOwner();
+    }
+
+    match /resumeDownloads/{doc} {
+      allow create: if signedIn()
+        && newData().uid == request.auth.uid
+        && shortText('name', 100)
+        && shortText('firstName', 60)
+        && safeUrl(newData().get('avatar', ''))
+        && safeUrl(newData().get('picture', ''));
+      allow read: if isOwner()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update, delete: if isOwner();
+    }
+
+    match /messages/{doc} {
+      // the site's forms save through the server, never from the browser
+      allow create: if false;
+      allow read, update, delete: if isOwner();
+    }
+
+    match /chatHistory/{uid} {
+      allow read: if isOwner() || isSelf(uid);
+      allow create, update: if isSelf(uid)
+        && newData().uid == uid
+        && shortText('name', 100)
+        && safeUrl(newData().get('avatar', ''));
+      allow delete: if isOwner();
+    }
+
+    match /chatHistory/{uid}/messages/{msgId} {
+      allow read: if isOwner() || isSelf(uid);
+      allow create: if isSelf(uid)
+        && newData().role in ['user', 'bot', 'assistant']
+        && shortText('content', 1000);
+      allow update, delete: if isOwner();
+    }
+
+    match /visitors/{uid} {
+      allow read: if isOwner();
+      allow create, update: if isSelf(uid)
+        && newData().uid == uid
+        && shortText('name', 120)
+        && shortText('email', 200)
+        && shortText('city', 120)
+        && shortText('region', 120)
+        && shortText('country', 120)
+        && shortText('org', 200)
+        && shortText('ua', 600)
+        && shortText('referrer', 400)
+        && safeUrl(newData().get('avatar', ''));
+      allow delete: if isOwner();
+    }
+
+    match /{document=**} {
+      allow read, write: if isOwner();
+    }
+  }
+}
