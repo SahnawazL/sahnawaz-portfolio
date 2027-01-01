@@ -2030,7 +2030,7 @@
       }
       post('contact', { mode: 'brief', brief: brief, lang: langOf(), from: st.from || 'chat' }, 30000).then(function(r){
         var d = r.body || {};
-        if (r.ok && d.success) { sent(card, d.duplicate ? null : d.refId, !!d.duplicate); return; }
+        if (r.ok && d.success) { sent(card, d.duplicate ? null : d.refId, !!d.duplicate, d.confirmed === false); return; }
         if (r.status === 400 && Array.isArray(d.missing) && d.missing.length) {
           sending = false;
           st.missing = d.missing; st.ready = false; save();
@@ -2050,7 +2050,7 @@
       });
     }
 
-    function sent(card, ref, dup){
+    function sent(card, ref, dup, noCopy){
       sending = false;
       var a = card.querySelector('.bc-actions');
       if (a && a.parentNode) a.parentNode.removeChild(a);
@@ -2074,7 +2074,7 @@
       say(dup
         ? "This brief already reached Sahnawaz earlier, so there's no need to send it again 😊 He'll reply to " + email + "."
         : "Done" + (first ? ", " + first : "") + "! ✅ Your brief is with Sahnawaz" + (ref ? " (ref " + ref + ")" : "") +
-          ". A copy is on its way to " + email + " — he usually replies within 24 hours.\n[[go:callback|📅 Also book a call]]");
+          (noCopy ? ". He" : ". A copy is on its way to " + email + " — he") + " usually replies within 24 hours.\n[[go:callback|📅 Also book a call]]");
     }
 
     /* silent: no message (used when a Help flow starts or the chat is cleared) */

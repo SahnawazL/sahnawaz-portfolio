@@ -101,6 +101,13 @@ async function sendBrief(req, res) {
   if (gate === 'limit') return res.status(429).json({ error: 'Too many briefs — please try again later.' });
 
   const refId = 'BRF-' + Date.now().toString(36).toUpperCase().slice(-6);
+  // The copy goes to whatever address was typed: one address only, capped, and without links.
+  const confirm = guard.isEmail(brief.email) && await guard.mayConfirm(getDB, brief.email);
+  const clean = function (v) { return typeof v === 'string' ? guard.noLinks(v) : v; };
+  const copy = {};
+  Object.keys(brief).forEach(function (k) { copy[k] = Array.isArray(brief[k]) ? brief[k].map(clean) : clean(brief[k]); });
+  copy.email = brief.email;
+  delete copy.website;
   const meta = {
     city: req.headers['x-vercel-ip-city'] ? decodeURIComponent(req.headers['x-vercel-ip-city']) : '',
     country: req.headers['x-vercel-ip-country'] || '',
@@ -139,12 +146,12 @@ async function sendBrief(req, res) {
         html: projectBrief.ownerEmailHtml(brief, analysis, refId, meta),
         text: projectBrief.plainText(brief, analysis, refId),
       }),
-      transporter.sendMail({
+      confirm && transporter.sendMail({
         from: '"Sahnawaz Ahmed Laskar" <' + process.env.GMAIL_USER + '>',
         to: brief.email,
         replyTo: 'shzthedigitalalchemist@gmail.com',
         subject: '✅ Your project brief is with Sahnawaz (' + refId + ')',
-        html: projectBrief.visitorEmailHtml(brief, refId),
+        html: projectBrief.visitorEmailHtml(copy, refId),
       }),
     ]);
   } catch (err) {
@@ -167,7 +174,7 @@ async function sendBrief(req, res) {
     console.error('[brief] log error (non-fatal):', logErr && logErr.message);
   }
 
-  return res.status(200).json({ success: true, refId: refId });
+  return res.status(200).json({ success: true, confirmed: confirm, refId: refId });
 }
 
 // Same Admin-SDK init as api/analytics.js. Logs each contact message to the
