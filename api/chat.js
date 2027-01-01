@@ -715,15 +715,19 @@ Generate ONE unique greeting now. Be creative, warm, and personal.`;
 // The terminal asks here only when someone types a command it doesn't know,
 // so the list of names can't be read from the site's code. Changing the
 // variable in Vercel needs a redeploy to take effect.
+// TERMINAL_EGGS_LOVE is a second variable of the same shape, so new commands
+// can be added without editing the first. A mistake in one leaves the other working.
 let terminalEggs = null;
 function loadTerminalEggs() {
   if (terminalEggs) return terminalEggs;
-  try {
-    terminalEggs = process.env.TERMINAL_EGGS ? JSON.parse(process.env.TERMINAL_EGGS) : {};
-  } catch (e) {
-    console.error('[terminal] TERMINAL_EGGS is not valid JSON:', e && e.message);
-    terminalEggs = {};
-  }
+  terminalEggs = {};
+  ['TERMINAL_EGGS', 'TERMINAL_EGGS_LOVE'].forEach(function (name) {
+    try {
+      if (process.env[name]) Object.assign(terminalEggs, JSON.parse(process.env[name]));
+    } catch (e) {
+      console.error('[terminal] ' + name + ' is not valid JSON:', e && e.message);
+    }
+  });
   return terminalEggs;
 }
 
