@@ -10,9 +10,21 @@
   function state() { return get('adm_lock2') || mem; }
   function save(s) { mem = s; set('adm_lock2', s); }
 
+  /* the real phone model and system version, which the user agent line hides.
+     Chrome-based browsers can tell; others give nothing. */
+  function deviceInfo() {
+    var ua = navigator.userAgentData;
+    if (!ua || !ua.getHighEntropyValues) return Promise.resolve({});
+    return Promise.race([
+      ua.getHighEntropyValues(['model', 'platformVersion']).then(function (v) { return { model: v.model, platform: v.platform, version: v.platformVersion }; }),
+      new Promise(function (done) { setTimeout(done, 1500, {}); })
+    ]).catch(function () { return {}; });
+  }
+
   function report(user) {
-    return user.getIdToken().then(function (token) {
-      fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ mode: 'login' }) })
+    return Promise.all([user.getIdToken(), deviceInfo()]).then(function (got) {
+      var token = got[0];
+      fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ mode: 'login', device: got[1] }) })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (d && d.lockSeconds > 0) { var s = state(); s.until = Math.max(s.until, Date.now() + d.lockSeconds * 1000); save(s); paint(); }
