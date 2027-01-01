@@ -135,7 +135,10 @@ function signOut() {
 }
 
 function visitorFromUser(u) {
-  return { type: 'google', firstName: u.displayName ? u.displayName.split(' ')[0] : 'Friend', fullName: u.displayName || '', email: u.email || '', avatar: u.photoURL || '', uid: u.uid, loginAt: Date.now() };
+  /* a guest upgraded to Google keeps name and photo under providerData only */
+  var g = (u.providerData || []).filter(function (p) { return p && p.providerId === 'google.com'; })[0] || {};
+  var name = u.displayName || g.displayName || '';
+  return { type: 'google', firstName: name ? name.split(' ')[0] : 'Friend', fullName: name, email: u.email || g.email || '', avatar: u.photoURL || g.photoURL || '', uid: u.uid, loginAt: Date.now() };
 }
 
 /* A "guest" visitor object for anonymous (not-signed-in) people.
@@ -581,7 +584,7 @@ function init() {
         } else {
           /* SIGNED-IN GOOGLE USER */
           var saved = loadVisitor();
-          var v = (saved && saved.type === 'google' && saved.uid === user.uid)
+          var v = (saved && saved.type === 'google' && saved.uid === user.uid && saved.fullName)
                     ? saved : visitorFromUser(user);
           v.type = 'google';
           saveVisitor(v);
