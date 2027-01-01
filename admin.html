@@ -431,6 +431,22 @@
   .review-text { font-size: 0.8rem; color: rgba(224,240,255,0.6); line-height: 1.6; }
   .review-quote { position: absolute; top: 14px; right: 16px; font-size: 2rem; color: rgba(0,255,255,0.04); }
 
+  .review-del { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 6px 12px; border-radius: 30px; cursor: pointer; font: inherit; font-size: 0.7rem; color: #ff8fa3; background: rgba(255,77,109,0.08); border: 1px solid rgba(255,77,109,0.25); }
+  .review-del:hover { background: rgba(255,77,109,0.18); }
+  .rdel-back { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(3,8,15,0.75); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .rdel-card { width: 100%; max-width: 360px; padding: 24px; border-radius: 20px; background: linear-gradient(160deg, #182c42, #09131f); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 30px 80px rgba(0,0,0,0.6); color: #9fc4d6; font-size: 0.82rem; line-height: 1.55; }
+  .rdel-card h3 { color: #fff; font-size: 1.05rem; margin: 0 0 10px; }
+  .rdel-card p { margin: 0 0 10px; overflow-wrap: anywhere; }
+  .rdel-who { color: #e0f0ff; font-weight: 700; }
+  .rdel-text { font-style: italic; }
+  .rdel-err { color: #ff8fa3; }
+  .rdel-err:empty { display: none; }
+  .rdel-row { display: flex; gap: 10px; margin-top: 16px; }
+  .rdel-row button { flex: 1; padding: 11px; border-radius: 30px; cursor: pointer; font: inherit; font-weight: 700; }
+  .rdel-no { color: #e0f0ff; background: transparent; border: 1px solid rgba(255,255,255,0.18); }
+  .rdel-yes { color: #fff; background: linear-gradient(135deg, #ff4d6d, #c9184a); border: 0; }
+  .rdel-yes:disabled { opacity: 0.6; }
+
   /* ── Project likes ── */
   .likes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-bottom: 28px; }
   .like-card { background: var(--card-bg); border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 18px; display: flex; align-items: center; gap: 14px; transition: border-color 0.2s; }
@@ -3003,7 +3019,7 @@
   function loadReviews() {
     return db.collection('reviews').get().then(function(snap) {
       var reviews = [];
-      snap.forEach(function(doc) { reviews.push(doc.data()); });
+      snap.forEach(function(doc) { var d = doc.data(); d._id = doc.id; reviews.push(d); });
       reviews.sort(function(a, b) {
         var ta = a.createdAt ? (a.createdAt.toDate ? a.createdAt.toDate().getTime() : new Date(a.createdAt).getTime()) : 0;
         var tb = b.createdAt ? (b.createdAt.toDate ? b.createdAt.toDate().getTime() : new Date(b.createdAt).getTime()) : 0;
@@ -3062,7 +3078,7 @@
     }
 
     var toShow = reviews.slice(0, reviewsVisibleCount);
-    grid.innerHTML = toShow.map(function(r) {
+    grid.innerHTML = toShow.map(function(r, i) {
       return '<div class="review-card fade-in">' +
         '<span class="review-quote">"</span>' +
         '<div class="review-header">' +
@@ -3074,6 +3090,8 @@
         '</div>' +
         '<div class="review-stars">' + stars(r.stars || 0) + '</div>' +
         '<div class="review-text">' + (r.text ? sanitize(r.text) : '<em style="opacity:0.4">No message left</em>') + '</div>' +
+        '<button type="button" class="review-del" onclick="askDeleteReview(' + i + ')">' +
+          '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 5v6m4-6v6"/></svg>Delete</button>' +
       '</div>';
     }).join('');
 
@@ -3081,6 +3099,42 @@
     document.getElementById('reviewsLoadMore').innerHTML = remaining > 0
       ? '<button class="load-more-btn" onclick="loadMoreReviews()">Show ' + Math.min(remaining, REVIEWS_PAGE_SIZE) + ' more (' + remaining + ' left)</button>'
       : '';
+  }
+
+  function askDeleteReview(i) {
+    var r = currentFilteredReviews[i];
+    if (!r || !r._id) return;
+    var box = document.createElement('div');
+    box.className = 'rdel-back';
+    box.innerHTML = '<div class="rdel-card" role="alertdialog" aria-modal="true" aria-labelledby="rdelTitle">' +
+      '<h3 id="rdelTitle">Delete this review?</h3>' +
+      '<p class="rdel-who">' + sanitize(r.name || r.firstName || 'Visitor') + ' · ' + (Number(r.stars) || 0) + ' ★</p>' +
+      '<p class="rdel-text">' + sanitize(String(r.text || 'No message left').slice(0, 160)) + '</p>' +
+      '<p>It is removed from your website for good. This cannot be undone.</p>' +
+      '<p class="rdel-err" role="alert"></p>' +
+      '<div class="rdel-row"><button type="button" class="rdel-no">Keep it</button><button type="button" class="rdel-yes">Delete</button></div></div>';
+    document.body.appendChild(box);
+    var yes = box.querySelector('.rdel-yes'), no = box.querySelector('.rdel-no');
+    no.onclick = function() { box.remove(); };
+    box.onclick = function(e) { if (e.target === box) box.remove(); };
+    no.focus();
+    yes.onclick = function() {
+      yes.disabled = true; yes.textContent = 'Deleting…';
+      db.collection('reviews').doc(r._id).delete().then(function() {
+        box.remove();
+        allReviews = allReviews.filter(function(x) { return x._id !== r._id; });
+        document.getElementById('statReviews').textContent = allReviews.length;
+        setStatTrend('statReviewsTrend', allReviews, function(x){ return x.createdAt || x.timestamp || x.date; });
+        document.getElementById('statAvgRating').textContent = allReviews.length
+          ? (allReviews.reduce(function(a, x) { return a + (x.stars || 0); }, 0) / allReviews.length).toFixed(1) : '—';
+        renderRatingChart(allReviews);
+        filterReviews();
+      }).catch(function(err) {
+        console.error('Review delete failed:', err);
+        box.querySelector('.rdel-err').textContent = 'Could not delete. Check your connection and try again.';
+        yes.disabled = false; yes.textContent = 'Delete';
+      });
+    };
   }
 
   function loadMoreReviews() {
