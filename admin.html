@@ -1919,9 +1919,18 @@
   var ADMIN_EMAIL = 'balveerdj@gmail.com';
   var authInited = false, rejecting = false;
 
+  /* The dashboard has its own Firebase app, so its sign-in is separate from the
+     website's: visitor and guest accounts never reach it, and signing out of one
+     leaves the other signed in. */
+  function adminApp() {
+    var found = firebase.apps.filter(function (a) { return a.name === 'shzAdmin'; })[0];
+    return found || firebase.initializeApp(firebaseConfig, 'shzAdmin');
+  }
+  function adminAuth() { return adminApp().auth(); }
+  window.adminAuth = adminAuth;
+
   function ensureFirebase() {
-    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-    if (!db) db = firebase.firestore();
+    if (!db) db = adminApp().firestore();
   }
 
   function showLock(message) {
@@ -1955,7 +1964,7 @@
     try {
       var provider = new firebase.auth.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
-      await firebase.auth().signInWithPopup(provider);
+      await adminAuth().signInWithPopup(provider);
       /* onAuthStateChanged below decides whether this account is allowed */
     } catch (e) {
       showLock(e && e.code === 'auth/popup-closed-by-user'
@@ -1965,7 +1974,7 @@
 
   function logoutAdmin() {
     if (window.AdminLock) AdminLock.out();
-    try { firebase.auth().signOut(); } catch (e) {}
+    try { adminAuth().signOut(); } catch (e) {}
     showLock();
   }
 
@@ -2009,7 +2018,7 @@
     if (authInited) return;
     authInited = true;
     ensureFirebase();
-    firebase.auth().onAuthStateChanged(function (user) {
+    adminAuth().onAuthStateChanged(function (user) {
       if (user && (user.email || '').toLowerCase() === ADMIN_EMAIL) {
         if (window.AdminLock && !AdminLock.ownerIn(user)) return;
         showDashboard();
@@ -2020,7 +2029,7 @@
         rejecting = true;
         showLock('\u26a0 ' + user.email + ' isn\u2019t authorised. Use the owner account.');
         Promise.resolve(window.AdminLock && AdminLock.rejected(user))
-          .then(function () { firebase.auth().signOut(); });
+          .then(function () { adminAuth().signOut(); });
       } else {
         /* a plain sign-out shows the neutral lock, but a rejection has
            already put its message up — don't overwrite it */
@@ -4190,7 +4199,7 @@
   function withId(doc) { var d = doc.data() || {}; try { Object.defineProperty(d, '_id', { value: doc.id, enumerable: false }); } catch (e) {} return d; }
 
   function adminApi(method, query, body) {
-    var u = firebase.auth().currentUser;
+    var u = adminAuth().currentUser;
     if (!u) return Promise.reject(new Error('Not signed in'));
     return u.getIdToken().then(function (t) {
       return fetch('/api/system-status?admin=1' + (query || ''), {

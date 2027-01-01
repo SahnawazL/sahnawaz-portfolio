@@ -7,8 +7,8 @@
   function $(id) { return document.getElementById(id); }
 
   var mem = { fails: 0, strikes: 0, until: 0 }, fresh = false, watching = false, ticking = null, touched = 0, seen = 0;
-  function state() { return get('adm_lock') || mem; }
-  function save(s) { mem = s; set('adm_lock', s); }
+  function state() { return get('adm_lock2') || mem; }
+  function save(s) { mem = s; set('adm_lock2', s); }
 
   function report(user) {
     return user.getIdToken().then(function (token) {
@@ -65,6 +65,8 @@
     },
     /* another account signed in: count it and tell the server */
     rejected: function (user) {
+      /* only a sign-in someone actually attempted counts */
+      if (!fresh) return Promise.resolve();
       fresh = false;
       var s = state(); s.fails++;
       if (s.fails >= 3) { s.until = Date.now() + WAITS[Math.min(s.strikes, WAITS.length - 1)]; s.strikes++; s.fails = 0; }

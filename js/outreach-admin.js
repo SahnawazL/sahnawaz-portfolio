@@ -180,7 +180,7 @@
   var leadId = '', audit = null;
   function say(t) { el('msg').textContent = t; el('sendmsg').textContent = t; }
   function api(data) {
-    var u = firebase.auth().currentUser;
+    var u = window.adminAuth().currentUser;
     if (!u) return Promise.reject(new Error('Sign in first'));
     var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, 90000);
     return u.getIdToken().then(function (t) {
