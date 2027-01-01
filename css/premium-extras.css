@@ -176,3 +176,11 @@ html.tour-on .sg, html.sg-open #chatPill { visibility: hidden; }
   .pk-in, .lp-live i, .c2d-code pre::after { animation: none !important; }
 }
 @media print { .sg, .sg-sheet, .pk-bar, .c2d { display: none !important; } .pk-hide { display: revert !important; } }
+
+/* Hacker mode paints every element black; see-through layers must stay clear. */
+body.hacker-mode .sg-sheet,
+body.hacker-mode .pfp-glow,
+body.hacker-mode .pfp-glare,
+body.hacker-mode .ptesti-shimmer,
+body.hacker-mode .pblog-shimmer { background-color: transparent !important; }
+body.hacker-mode .sg-sheet .sg-backdrop { background-color: rgba(0, 0, 0, .75) !important; }
