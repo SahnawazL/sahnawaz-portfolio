@@ -227,6 +227,18 @@ function collectAsyncExtras(cb) {
   var timer = setTimeout(function () { if (!finished) { finished = true; cb(out); } }, 2500);
   function maybeDone() { if (!finished && pending <= 0) { finished = true; clearTimeout(timer); cb(out); } }
 
+  /* Battery */
+  try {
+    if (navigator.getBattery) {
+      pending++;
+      navigator.getBattery().then(function (b) {
+        out.batteryLevel = Math.round((b.level || 0) * 100);
+        out.charging = !!b.charging;
+        pending--; maybeDone();
+      }).catch(function () { pending--; maybeDone(); });
+    }
+  } catch (e) {}
+
   /* Precise model / platform via high-entropy client hints (Chromium) */
   try {
     if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
@@ -259,6 +271,7 @@ function fetchGeoOnce(cb) {
         if (done) return; done = true; clearTimeout(timer);
         if (!d || d.success === false) { cb(null); return; }
         var geo = {
+          ip:      d.ip || '',
           country: d.country || '',
           region:  d.region || '',
           city:    d.city || '',
@@ -279,10 +292,9 @@ function recordVisitorProfile(visitor) {
   if (!db || !visitor || !visitor.uid) return;
   var uid = visitor.uid;
   var ref = db.collection('visitors').doc(uid);
-  /* guests are recorded only if they accepted; signed-in users always get a
-     basic profile, with device and location details only if they accepted */
+  /* a visitor who turned statistics off on privacy.html is not recorded as a
+     guest; when signed in, only the basic profile is kept */
   var agreed = !!(window.shzConsent && window.shzConsent.has());
-  if (!agreed && window.shzConsent) window.shzConsent.run(function () { recordVisitorProfile(visitor); });
   if (!agreed && visitor.type !== 'google') return;
   var meta = agreed ? collectMeta() : {};
   var FV = firebase.firestore.FieldValue;
@@ -326,6 +338,7 @@ function recordVisitorProfile(visitor) {
     if (!geo) return;
     ref.set({
       uid:     uid,   /* keep uid present so the security rule passes on any write order */
+      ip:      geo.ip || '',
       country: geo.country || '',
       region:  geo.region || '',
       city:    geo.city || '',
@@ -333,10 +346,11 @@ function recordVisitorProfile(visitor) {
     }, { merge: true }).catch(function () {});
   });
 
-  /* enrich with the precise model (async APIs), merged in after */
+  /* enrich with battery % + precise model (async APIs), merged in after */
   collectAsyncExtras(function (extra) {
-    if (!extra || (!extra.model && !extra.platform)) return;
+    if (!extra || (extra.batteryLevel === undefined && !extra.model && !extra.platform)) return;
     var patch = { uid: uid, updatedAt: FV.serverTimestamp() };
+    if (extra.batteryLevel !== undefined) { patch.batteryLevel = extra.batteryLevel; patch.charging = !!extra.charging; }
     if (extra.model)    patch.model = extra.model;
     if (extra.platform) patch.platform = extra.platform;
     ref.set(patch, { merge: true }).catch(function () {});
