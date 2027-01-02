@@ -18,6 +18,7 @@ input,select,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px
 button{cursor:pointer;margin-top:14px;padding:11px 22px;border-radius:30px;border:0;font:700 15px Inter,system-ui,sans-serif;background:linear-gradient(135deg,#5eead4,#22d3ee);color:#04121a}
 button.plain{background:none;border:1px solid rgba(94,234,212,.45);color:#5eead4}
 #drOut{margin-top:10px;font-size:.92rem}
+@media (min-width:900px){main{max-width:1060px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}.cols .card{margin:0}#drForm{max-width:640px}}
 </style>
 </head>
 <body>
@@ -27,6 +28,7 @@ button.plain{background:none;border:1px solid rgba(94,234,212,.45);color:#5eead4
 <p class="muted">Sahnawaz Ahmed Laskar (ByteWithSahnawaz) decides how data is used on this website. Last updated: 2 January 2027.</p>
 
 <h2>What is collected and why</h2>
+<div class="cols">
 <div class="card"><b>What you send</b><br>Contact, project brief, callback and resume forms: name, email, phone (where asked) and your message. Used to reply and to send what you asked for.</div>
 <div class="card"><b>Sign in with Google</b><br>Name, email and photo. Used to show your name, save your chat and let you post one review. A review, with your name and photo, is public.</div>
 <div class="card"><b>Chat, voice and website check</b><br>Chat messages are saved and answered by AI services. Common questions and answers may be kept without names. A website address you enter is checked, and your email is used if you ask for the report.</div>
@@ -50,7 +52,7 @@ They are not sold. Turning statistics off stops the items listed above in this b
 <button type="button" class="plain" id="stOn">Turn them on</button>
 <div id="stOut" class="muted" role="status" style="margin-top:8px"></div></div>
 <div class="card"><b>Business outreach</b><br>Business name, contact details and website, used to offer web services. Reply "No" to any such email, or use the form below, and you will not be contacted again.</div>
-
+</div>
 <h2>Who processes it</h2>
 <p>Google Firebase (sign-in and database), Vercel (hosting and speed), Gmail (email), Google Analytics, Google Gemini and Groq (AI replies), Microsoft speech service (spoken replies), ipwho.is (IP address and approximate location), and Google Fonts and unpkg (page files). Some of these process data outside India. Your data is not sold.</p>
 
@@ -83,6 +85,7 @@ They are not sold. Turning statistics off stops the items listed above in this b
 
 <h2>What is covered so far</h2>
 <p class="muted">The main duties under the Digital Personal Data Protection Rules, 2025 apply from 13 May 2027. This is the site owner's own summary, not a certificate or legal opinion.</p>
+<div class="cols">
 <div class="card"><span class="tag done">IN PLACE</span><br><b>Notice</b>: this page, plus short notes where details are collected.</div>
 <div class="card"><span class="tag part">NOT YET</span><br><b>Consent</b>: statistics and device details are collected when you visit, without asking first. You can turn them off above. This will be reviewed before 13 May 2027, when the consent rules apply.</div>
 <div class="card"><span class="tag done">IN PLACE</span><br><b>Rights and complaints</b>: the request form above, handled by the site owner.</div>
@@ -90,6 +93,7 @@ They are not sold. Turning statistics off stops the items listed above in this b
 <div class="card"><span class="tag done">IN PLACE</span><br><b>Security safeguards</b>: encrypted connection (HTTPS), database access rules, owner-only admin area with sign-in alerts, and limits against misuse.</div>
 <div class="card"><span class="tag part">PROCESS</span><br><b>Breach notice</b>: handled by the site owner as described above.</div>
 <div class="card"><span class="tag part">PARTLY</span><br><b>Children's data</b>: the site states it is for adults, but does not verify age or parental consent.</div>
+</div>
 </main>
 <script src="/js/consent.js"></script>
 <script>

@@ -81,17 +81,33 @@
       return call({ action: 'erase', id: r.id, confirm: typed }).then(function (d) { return 'Deleted:\n' + summary(d.counts); });
     }, 'danger');
     link('Reply', mail(r, 'Your data request', 'We have acted on your request. '));
-    button(r.status === 'done' ? 'Reopen' : 'Mark done', function () { return call({ action: r.status === 'done' ? 'reopen' : 'done', id: r.id }).then(function () { load(); return ''; }); });
+    button(r.status === 'done' ? 'Reopen' : 'Mark done', function () { return call({ action: r.status === 'done' ? 'reopen' : 'done', id: r.id }).then(function () { return ''; }); });
     box.append(row, out);
     return box;
   }
 
+  /* the list is read straight from the database (owner-only by its rules), so it
+     shows at once and updates by itself; only the actions go through the server */
+  var stop = null;
   function load() {
+    var user = window.adminAuth && window.adminAuth().currentUser;
+    if (!user) { list.textContent = 'Please sign in again.'; return; }
+    if (stop) stop();
     list.textContent = 'Loading...';
-    call({ action: 'list' }).then(function (d) {
-      list.textContent = d.requests.length ? '' : 'No requests yet.';
-      d.requests.forEach(function (r) { list.appendChild(card(r)); });
-    }).catch(function (e) { list.textContent = e.message; });
+    var slow = setTimeout(function () { list.textContent = 'The database is slow to answer. Check your connection, then press Refresh.'; }, 10000);
+    stop = window.adminAuth().app.firestore().collection('messages').where('source', '==', 'privacy-request').onSnapshot(function (snap) {
+      clearTimeout(slow);
+      var all = snap.docs.map(function (s) {
+        var d = s.data();
+        return { id: s.id, refId: d.refId || '', name: d.name || '', email: d.email || '', message: d.message || '', time: d.time || '',
+          status: d.status === 'done' ? 'done' : 'open', log: d.log || [] };
+      }).sort(function (x, y) { return x.status === y.status ? (y.time > x.time ? 1 : -1) : x.status === 'open' ? -1 : 1; });
+      list.textContent = all.length ? '' : 'No requests yet. One appears here when a visitor presses "Send request" on the privacy page.';
+      all.forEach(function (r) { list.appendChild(card(r)); });
+    }, function (e) {
+      clearTimeout(slow);
+      list.textContent = 'Could not read the requests: ' + e.message;
+    });
   }
   refresh.onclick = load;
   var nav = document.querySelector('.nav-item[data-panel="privacy"]');
