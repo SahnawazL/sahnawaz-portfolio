@@ -192,6 +192,43 @@ function getDB() {
   return getFirestore();
 }
 
+// Data request from privacy.html (see, correct, delete, withdraw, complain).
+// It is stored with the other messages and mailed to the owner only: nothing is
+// sent to the typed address, so the form cannot be used to mail other people.
+const PRIVACY_TYPES = { access: 'See my data', correct: 'Correct my data', erase: 'Delete my data', withdraw: 'Withdraw consent', complaint: 'Complaint' };
+async function privacyRequest(req, res) {
+  const b = req.body || {};
+  const email = guard.line(b.email, 200), name = guard.line(b.name, 80);
+  const type = Object.prototype.hasOwnProperty.call(PRIVACY_TYPES, b.type) ? PRIVACY_TYPES[b.type] : '';
+  const details = typeof b.details === 'string' ? b.details.trim().slice(0, 2000) : '';
+  if (!type || !guard.isEmail(email)) return res.status(400).json({ error: 'Choose a request and enter a valid email address.' });
+  if (!(await guard.under(getDB, 'privacy|' + guard.clientIp(req), 5, guard.HOUR))) {
+    return res.status(429).json({ error: 'Too many requests. Please try again in an hour.' });
+  }
+  const refId = 'DPR-' + Date.now().toString(36).toUpperCase().slice(-6);
+  const text = 'DATA REQUEST ' + refId + '\nType: ' + type + '\nName: ' + (name || 'not given') + '\nEmail: ' + email + '\n\n' + details;
+  let saved = false, mailed = false;
+  try {
+    await getDB().collection('messages').add({
+      name: name || 'Data request', email: email, message: text, source: 'privacy-request', refId: refId,
+      createdAt: FieldValue.serverTimestamp(), time: new Date().toISOString(),
+    });
+    saved = true;
+  } catch (e) { console.error('[privacy] save error:', e && e.message); }
+  try {
+    await nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_PASS } }).sendMail({
+      from: '"Privacy Request" <' + process.env.GMAIL_USER + '>',
+      to: process.env.ALERT_EMAIL || process.env.GMAIL_USER,
+      replyTo: email,
+      subject: 'Data request ' + refId + ' - ' + type,
+      text: text + '\n\nPlease check that the request really comes from this email address, act on it, and reply within 30 days.',
+    });
+    mailed = true;
+  } catch (e) { console.error('[privacy] mail error:', e && e.message); }
+  if (!saved && !mailed) return res.status(500).json({ error: 'Could not send. Please try again.' });
+  return res.status(200).json({ success: true, refId: refId });
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -205,6 +242,7 @@ module.exports = async function handler(req, res) {
   if (req.body && req.body.mode === 'brief') return sendBrief(req, res);
   if (req.body && req.body.mode === 'outreach') return outreach(req, res, getDB);
   if (req.body && req.body.mode === 'login') return adminGuard(req, res, getDB);
+  if (req.body && req.body.mode === 'privacy') return privacyRequest(req, res);
 
   const body = req.body || {};
   const name = guard.line(body.name, 80), email = guard.line(body.email, 200);

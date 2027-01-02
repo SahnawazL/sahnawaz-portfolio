@@ -569,7 +569,7 @@
     stat.dirty = false;
     if (!fin && !parked) stat.secs = Math.round((Date.now() - stat.t0) / 1000);
     try {
-      if (localStorage.getItem('shz_owner') === '1') return;
+      if (localStorage.getItem('shz_owner') === '1' || !(window.shzConsent && window.shzConsent.has())) return;
     } catch (e) {}
     try {
       var body = JSON.stringify({ event: 'tour', run: stat.run, path: stat.path, stops: stat.stops, acts: stat.acts, secs: Math.min(3600, stat.secs), done: stat.done,

@@ -42,7 +42,7 @@
     } catch (e) { return null; }
   }
   function sendSample() {
-    if (FIELD.sent || dnt()) return;
+    if (FIELD.sent || dnt() || !(window.shzConsent && window.shzConsent.has())) return;
     if (M.LCP.v == null && M.INP.v == null) return;      /* nothing worth sending yet */
     FIELD.sent = true;
     var c = navigator.connection || {};

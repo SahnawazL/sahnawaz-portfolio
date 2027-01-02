@@ -567,16 +567,19 @@ img {
 }
 </script>
 
+<script src="js/consent.js"></script>
+
 <!-- ── 10. GOOGLE ANALYTICS (GA4) ───────────────────────────────── -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-07PLJWX667"></script>
 <script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-07PLJWX667', {
-    'send_page_view': true,
-    'anonymize_ip': true,
-    'cookie_flags': 'SameSite=None;Secure'
+  /* loaded only after the visitor accepts (js/consent.js) */
+  shzConsent.run(function () {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () { dataLayer.push(arguments); };
+    gtag('js', new Date());
+    gtag('config', 'G-07PLJWX667', { 'send_page_view': true, 'anonymize_ip': true, 'cookie_flags': 'SameSite=None;Secure' });
+    var s = document.createElement('script');
+    s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-07PLJWX667';
+    document.head.appendChild(s);
   });
 </script>
 
@@ -3293,6 +3296,7 @@ section.hero-enter.sec-wipe { opacity: 1; transform: none; clip-path: none; tran
     </div>
     <p class="wc-err" id="wcErr" role="alert" hidden></p>
   </form>
+  <p class="pv-note" style="margin:8px 0 0;font-size:11.5px;line-height:1.5;opacity:.75;text-align:center">The address you enter is used to run the check; your email only to send the report. <a href="/privacy.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Privacy</a></p>
   <button type="button" class="wc-nosite" id="wcNoSite">Don't have a website yet? Plan one with AI →</button>
   <div class="wc-out" id="wcOut" aria-live="polite" hidden></div>
 </section>
@@ -4864,6 +4868,7 @@ window.shzFitFlipCards = function (cards, frontSel, backSel, flippedCls, minH) {
       </button>
 
       <p class="ct-hint">Replies go directly to your email — no bots, just me.</p>
+      <p class="pv-note" style="margin:8px 0 0;font-size:11.5px;line-height:1.5;opacity:.75;text-align:center">Your details are used only to reply to you. <a href="/privacy.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Privacy</a></p>
     </div>
 
   </div>
@@ -5370,6 +5375,12 @@ function sendMail(e) { if(e) e.preventDefault(); ctSendMail(); }
 })();
 </script>
 
+<div style="padding:10px 12px 14px;font-size:12.5px;opacity:.8;text-align:center">
+  <a href="/privacy.html" style="color:inherit;text-decoration:underline">Privacy &amp; DPDP</a>
+  &nbsp;·&nbsp;
+  <button type="button" onclick="shzConsent.open()" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Privacy choices</button>
+</div>
+
 <!-- Retro Hacker Mode Terminal (footer) -->
 <div aria-live="polite" id="retro-terminal">
 <div aria-live="polite" id="terminal">
@@ -5687,6 +5698,7 @@ document.addEventListener('DOMContentLoaded', function(){
   </div>
   <!-- Feature 4: user typing indicator -->
   <div id="chatUserTyping"></div>
+  <div class="pv-chat" style="font-size:10.5px;text-align:center;padding:4px 10px 0;opacity:.65">Chats are saved and answered by AI. Please don't share sensitive details. <a href="/privacy.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Privacy</a></div>
   <div id="chatFooter">
     <input id="chatInput" maxlength="300" placeholder="Tap here to type…" type="text" inputmode="text" autocomplete="off" autocorrect="off"/>
     <button id="chatMic" title="Speak" aria-label="Voice input"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/></svg></button>
@@ -5801,7 +5813,13 @@ document.addEventListener('DOMContentLoaded', function(){
 <script>
   window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
 </script>
-<script defer src="/_vercel/speed-insights/script.js"></script>
+<script>
+  shzConsent.run(function () {
+    var s = document.createElement('script');
+    s.defer = true; s.src = '/_vercel/speed-insights/script.js';
+    document.body.appendChild(s);
+  });
+</script>
 
 <!-- particles.js used to be downloaded here, but nothing starts it any
      more (the particle background was switched off for speed), so the
@@ -5810,7 +5828,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <script>
 /* ── Page analytics — logs visitor to Vercel Function Logs ── */
-(function() {
+shzConsent.run(function() {
   try {
     fetch('https://sahnawaz-portfolio.vercel.app/api/analytics', {
       method: 'POST',
@@ -5829,7 +5847,7 @@ document.addEventListener('DOMContentLoaded', function(){
       failure mode (and was still showing up as an uncaught error even
       with the try/catch in place). */ });
   } catch(e) {}
-})();
+});
 </script>
 <!-- ── FIX: Contact Me button first-click scroll ──
      Root cause: section:not(:first-child){content-visibility:auto} was causing the
@@ -5968,7 +5986,7 @@ document.addEventListener('DOMContentLoaded', function(){
     </div>
 
     <button class="rg-skip" id="resumeGateSkip" type="button">Maybe later</button>
-    <div class="rg-privacy">Used only to send the resume and follow up — never shared with third parties.</div>
+    <div class="rg-privacy">Used only to send the resume and follow up. Never sold. <a href="/privacy.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Privacy</a></div>
   </div>
 </div>
 

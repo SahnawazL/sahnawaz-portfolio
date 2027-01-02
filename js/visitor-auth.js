@@ -227,18 +227,6 @@ function collectAsyncExtras(cb) {
   var timer = setTimeout(function () { if (!finished) { finished = true; cb(out); } }, 2500);
   function maybeDone() { if (!finished && pending <= 0) { finished = true; clearTimeout(timer); cb(out); } }
 
-  /* Battery */
-  try {
-    if (navigator.getBattery) {
-      pending++;
-      navigator.getBattery().then(function (b) {
-        out.batteryLevel = Math.round((b.level || 0) * 100);
-        out.charging = !!b.charging;
-        pending--; maybeDone();
-      }).catch(function () { pending--; maybeDone(); });
-    }
-  } catch (e) {}
-
   /* Precise model / platform via high-entropy client hints (Chromium) */
   try {
     if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
@@ -271,7 +259,6 @@ function fetchGeoOnce(cb) {
         if (done) return; done = true; clearTimeout(timer);
         if (!d || d.success === false) { cb(null); return; }
         var geo = {
-          ip:      d.ip || '',
           country: d.country || '',
           region:  d.region || '',
           city:    d.city || '',
@@ -292,7 +279,12 @@ function recordVisitorProfile(visitor) {
   if (!db || !visitor || !visitor.uid) return;
   var uid = visitor.uid;
   var ref = db.collection('visitors').doc(uid);
-  var meta = collectMeta();
+  /* guests are recorded only if they accepted; signed-in users always get a
+     basic profile, with device and location details only if they accepted */
+  var agreed = !!(window.shzConsent && window.shzConsent.has());
+  if (!agreed && window.shzConsent) window.shzConsent.run(function () { recordVisitorProfile(visitor); });
+  if (!agreed && visitor.type !== 'google') return;
+  var meta = agreed ? collectMeta() : {};
   var FV = firebase.firestore.FieldValue;
 
   /* count one visit per browser session */
@@ -306,24 +298,13 @@ function recordVisitorProfile(visitor) {
     name:     visitor.fullName || visitor.firstName || 'Guest',
     email:    visitor.email  || '',
     avatar:   visitor.avatar || '',
-    device:   meta.device,
-    os:       meta.os,
-    browser:  meta.browser,
-    model:    meta.model,
-    ua:       meta.ua,
-    screen:   meta.screen,
-    viewport: meta.viewport,
-    dpr:      meta.dpr,
-    cores:    meta.cores,
-    memory:   meta.memory,
-    network:  meta.network,
-    language: meta.language,
-    timezone: meta.timezone,
-    referrer: meta.referrer,
-    landing:  meta.landing,
     lastSeen: FV.serverTimestamp(),
     updatedAt: FV.serverTimestamp()
   };
+  if (agreed) {
+    ['device', 'os', 'browser', 'model', 'ua', 'screen', 'viewport', 'dpr', 'cores', 'memory', 'network', 'language', 'timezone', 'referrer', 'landing']
+      .forEach(function (k) { if (meta[k] !== undefined) payload[k] = meta[k]; });
+  }
   if (newSession) payload.visits = FV.increment(1);
 
   /* set firstSeen only once per browser */
@@ -338,12 +319,13 @@ function recordVisitorProfile(visitor) {
     console.error('visitor profile save error:', err && err.code);
   });
 
+  if (!agreed) return;
+
   /* enrich with approximate location (once per browser), merged in after */
   fetchGeoOnce(function (geo) {
     if (!geo) return;
     ref.set({
       uid:     uid,   /* keep uid present so the security rule passes on any write order */
-      ip:      geo.ip || '',
       country: geo.country || '',
       region:  geo.region || '',
       city:    geo.city || '',
@@ -351,11 +333,10 @@ function recordVisitorProfile(visitor) {
     }, { merge: true }).catch(function () {});
   });
 
-  /* enrich with battery % + precise model (async APIs), merged in after */
+  /* enrich with the precise model (async APIs), merged in after */
   collectAsyncExtras(function (extra) {
-    if (!extra || (extra.batteryLevel === undefined && !extra.model && !extra.platform)) return;
+    if (!extra || (!extra.model && !extra.platform)) return;
     var patch = { uid: uid, updatedAt: FV.serverTimestamp() };
-    if (extra.batteryLevel !== undefined) { patch.batteryLevel = extra.batteryLevel; patch.charging = !!extra.charging; }
     if (extra.model)    patch.model = extra.model;
     if (extra.platform) patch.platform = extra.platform;
     ref.set(patch, { merge: true }).catch(function () {});
@@ -503,7 +484,7 @@ function injectHTML() {
         '<div id="loginErrorMsg" style="display:none;margin:0 auto 12px;max-width:300px;padding:10px 14px;border-radius:10px;background:rgba(255,80,80,0.12);border:1px solid rgba(255,80,80,0.3);color:#ff9090;font-size:0.78rem;text-align:center;line-height:1.5;"></div>' +
         '<div class="lm-divider">OR</div>' +
         '<button class="lm-skip">Continue without signing in →</button>' +
-        '<div class="lm-privacy">Your Google profile is stored only on this device.<br><a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a></div>' +
+        '<div class="lm-privacy">Signing in saves your name, email and photo on this site. For ages 18 and above.<br><a href="/privacy.html" target="_blank" rel="noopener">Privacy details</a></div>' +
       '</div>';
     document.body.appendChild(modal);
     document.getElementById('loginModalClose').onclick = closeLoginModal;

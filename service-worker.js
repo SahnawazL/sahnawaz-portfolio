@@ -30,7 +30,7 @@
    effect on the very next load, with no second refresh needed.
    ============================================================ */
 
-const VERSION     = 'v68';
+const VERSION     = 'v69';
 const PRECACHE    = 'shz-precache-' + VERSION;
 const RUNTIME     = 'shz-runtime-' + VERSION;
 const OFFLINE_URL = './offline.html';
@@ -41,6 +41,8 @@ const PRECACHE_URLS = [
   './index.html',
   OFFLINE_URL,
   './site.webmanifest',
+  './privacy.html',
+  './js/consent.js',
 
   './css/portfolio-core.css',
   './css/login-modal.css',
