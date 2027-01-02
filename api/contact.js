@@ -7,6 +7,7 @@ const projectBrief = require('../lib/project-brief');
 const outreach = require('../lib/outreach');
 const guard = require('../lib/guard');
 const adminGuard = require('../lib/admin-guard');
+const privacyAdmin = require('../lib/privacy-admin');
 
 // ── AI project brief (sent from the chat assistant) ─────────────────────────
 // Spam guard: a few briefs per visitor per hour (per warm instance), and
@@ -210,7 +211,7 @@ async function privacyRequest(req, res) {
   let saved = false, mailed = false;
   try {
     await getDB().collection('messages').add({
-      name: name || 'Data request', email: email, message: text, source: 'privacy-request', refId: refId,
+      name: name || 'Data request', email: email, message: text, source: 'privacy-request', refId: refId, status: 'open',
       createdAt: FieldValue.serverTimestamp(), time: new Date().toISOString(),
     });
     saved = true;
@@ -243,6 +244,7 @@ module.exports = async function handler(req, res) {
   if (req.body && req.body.mode === 'outreach') return outreach(req, res, getDB);
   if (req.body && req.body.mode === 'login') return adminGuard(req, res, getDB);
   if (req.body && req.body.mode === 'privacy') return privacyRequest(req, res);
+  if (req.body && req.body.mode === 'privacy-admin') return privacyAdmin(req, res, getDB);
 
   const body = req.body || {};
   const name = guard.line(body.name, 80), email = guard.line(body.email, 200);
